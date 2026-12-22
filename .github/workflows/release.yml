@@ -88,15 +88,13 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-      - name: Set up xdrun
-        uses: phillarmonic/setup-drun@v2
-        with:
-          version: v2
       # The release body is the promoted changelog section, so it says what
       # changed for someone installing it. A missing or empty section fails
-      # before the release publishes.
+      # before the release publishes. This calls the script behind
+      # `xdrun release-notes` directly, because xdrun requires every tool in the
+      # spec, linters included, and this job does not install them.
       - name: Write release notes from the changelog
-        run: xdrun release-notes version="${{ github.ref_name }}"
+        run: uv run --no-project python scripts/release_notes.py --version "${GITHUB_REF_NAME#v}" --out build/release-notes.md
       - name: Create GitHub release
         uses: softprops/action-gh-release@v3
         with:
