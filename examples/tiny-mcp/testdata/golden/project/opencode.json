@@ -1,0 +1,12 @@
+{
+  "mcp": {
+    "servers": {
+      "tiny-mcp": {
+        "command": [
+          "tiny-mcp"
+        ],
+        "type": "local"
+      }
+    }
+  }
+}

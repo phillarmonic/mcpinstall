@@ -13,12 +13,12 @@ import (
 type SkillRequest struct {
 	// Spec supplies the skills and their ownership marker.
 	Spec mcpinstall.Spec
-	// Agents are canonical skills host names, already resolved from user input.
-	Agents []string
 	// Scope selects project or global skill directories.
 	Scope platform.Scope
 	// Root overrides the directory the scope resolves to.
 	Root string
+	// Agents are canonical skills host names, already resolved from user input.
+	Agents []string
 	// Force replaces a same-named skill that does not carry the marker.
 	Force bool
 	// DryRun reports pending changes without writing.
@@ -31,6 +31,7 @@ type SkillResult struct {
 	Error    string   `json:"error,omitempty"`
 	Paths    []string `json:"paths,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
+	Skipped  bool     `json:"skipped,omitempty"`
 }
 
 // RunSkills installs or removes the Spec's Agent Skills for every requested
@@ -77,6 +78,7 @@ func RunSkills(req SkillRequest, removing bool) ([]SkillResult, error) {
 			results = append(results, SkillResult{
 				Agent:    agent,
 				Warnings: []string{fmt.Sprintf("skipped: no %s-level skills directory", req.Scope)},
+				Skipped:  true,
 			})
 			continue
 		}
@@ -101,7 +103,7 @@ func RunSkills(req SkillRequest, removing bool) ([]SkillResult, error) {
 		} else {
 			result.Paths = make([]string, 0, len(paths))
 			for _, path := range paths {
-				result.Paths = append(result.Paths, displayPath(root, path))
+				result.Paths = append(result.Paths, FormatPath(root, path))
 			}
 			result.Warnings = warnings
 		}
@@ -114,19 +116,27 @@ func RunSkills(req SkillRequest, removing bool) ([]SkillResult, error) {
 	return results, nil
 }
 
-// SkillSummary counts the skills hosts that changed something.
-func SkillSummary(results []SkillResult, removing, dryRun bool) string {
-	changed, unchanged, failed := 0, 0, 0
+// CountSkillResults classifies every skills result once into its summary group.
+func CountSkillResults(results []SkillResult) SummaryCounts {
+	var counts SummaryCounts
 	for _, result := range results {
 		switch {
 		case result.Error != "":
-			failed++
+			counts.Failed++
+		case result.Skipped:
+			counts.Skipped++
 		case len(result.Paths) > 0:
-			changed++
+			counts.Changed++
 		default:
-			unchanged++
+			counts.Unchanged++
 		}
 	}
+	return counts
+}
+
+// SkillSummary counts the skills hosts that changed something.
+func SkillSummary(results []SkillResult, removing, dryRun bool) string {
+	counts := CountSkillResults(results)
 
 	verb := "configured"
 	switch {
@@ -135,12 +145,15 @@ func SkillSummary(results []SkillResult, removing, dryRun bool) string {
 	case removing:
 		verb = "removed"
 	}
-	parts := []string{fmt.Sprintf("%d %s", changed, verb)}
-	if unchanged > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", unchanged, UnchangedLabel(removing)))
+	parts := []string{fmt.Sprintf("%d %s", counts.Changed, verb)}
+	if counts.Unchanged > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s", counts.Unchanged, UnchangedLabel(removing)))
 	}
-	if failed > 0 {
-		parts = append(parts, fmt.Sprintf("%d failed", failed))
+	if counts.Skipped > 0 {
+		parts = append(parts, fmt.Sprintf("%d skipped", counts.Skipped))
+	}
+	if counts.Failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed", counts.Failed))
 	}
 	return strings.Join(parts, ", ")
 }

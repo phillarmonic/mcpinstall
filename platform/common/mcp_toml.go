@@ -35,8 +35,11 @@ func UpsertTOMLMCPServer(path, label, serversKey, serverName string, server map[
 		return false, fmt.Sprintf("preserved existing %s %s because %s is not a TOML table", label, path, serversKey), nil
 	}
 
-	if _, exists := serversMap[serverName]; exists && !opts.Force {
-		return false, "", nil
+	if existing, exists := serversMap[serverName]; exists && !opts.Force {
+		if EqualValues(existing, server) {
+			return false, "", nil
+		}
+		return false, KeptDifferentWarning(label, path), nil
 	}
 	serversMap[serverName] = server
 	return WriteTOML(path, cfg, opts)

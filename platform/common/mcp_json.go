@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"reflect"
 )
 
 // This file mirrors the merge semantics comb-os uses for JSON host configs.
@@ -92,14 +91,24 @@ func upsertInKey(path, label, serversKey, legacyKey, serverName string, server, 
 
 	if existing, exists := serversMap[serverName]; exists {
 		switch {
-		case legacyServer != nil && reflect.DeepEqual(existing, legacyServer):
+		case legacyServer != nil && EqualValues(existing, legacyServer):
 			serversMap[serverName] = server
 		case opts.Force:
 			serversMap[serverName] = server
-		case migrated:
+		case EqualValues(existing, server):
+			if !migrated {
+				return false, "", nil
+			}
 			// Persist the key migration even though the entry itself is current.
+			return WriteJSON(path, cfg, opts)
+		case migrated:
+			changed, _, err := WriteJSON(path, cfg, opts)
+			if err != nil {
+				return false, "", err
+			}
+			return changed, KeptDifferentWarning(label, path), nil
 		default:
-			return false, "", nil
+			return false, KeptDifferentWarning(label, path), nil
 		}
 		return WriteJSON(path, cfg, opts)
 	}

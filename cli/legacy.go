@@ -85,7 +85,7 @@ func runUninstallLegacy(spec mcpinstall.Spec, args []string, stdout, stderr io.W
 		for _, legacyName := range spec.LegacyNames {
 			request := install.Request{
 				Spec:  spec,
-				Hosts: hostsForLegacy(one, resolved),
+				Hosts: resolved,
 				Scope: one,
 				Root:  override,
 				Options: common.Options{
@@ -101,7 +101,7 @@ func runUninstallLegacy(spec mcpinstall.Spec, args []string, stdout, stderr io.W
 			}
 		}
 
-		paths, guideErr := install.RemoveLegacyGuidance(spec, resolvedRoot, dryRun)
+		paths, guideErr := install.RemoveLegacyGuidanceForScope(spec, resolvedRoot, one == platform.ScopeGlobal, dryRun)
 		switch {
 		case guideErr != nil:
 			results = append(results, install.Result{Host: "guidance", Error: guideErr.Error()})
@@ -162,21 +162,4 @@ func scopesFor(scope legacyScope) []platform.Scope {
 	default:
 		return []platform.Scope{platform.ScopeProject, platform.ScopeGlobal}
 	}
-}
-
-// hostsForLegacy drops Copilot for JetBrains from a project pass that also
-// names other hosts. That adapter has no project file, and a combined cleanup
-// should still finish the hosts that do.
-func hostsForLegacy(scope platform.Scope, hosts []string) []string {
-	if scope != platform.ScopeProject || len(hosts) < 2 {
-		return hosts
-	}
-	kept := make([]string, 0, len(hosts))
-	for _, host := range hosts {
-		if host == catalog.CopilotJetBrains {
-			continue
-		}
-		kept = append(kept, host)
-	}
-	return kept
 }

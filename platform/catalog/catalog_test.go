@@ -12,7 +12,7 @@ func TestNamesAreSorted(t *testing.T) {
 		"antigravity", "claude", "claude-desktop", "codex", "command-code",
 		"copilot", "copilot-cli", "copilot-jetbrains", "cursor", "devin",
 		"droid", "gemini", "grok", "ibm-bob", "kimi", "kiro", "muse",
-		"omp", "openclaw", "opencode", "opencode2", "prime-agent",
+		"omp", "openclaw", "opencode", "opencode1", "prime-agent",
 		"swival", "zcode", "zed", "zero",
 	}
 	if got := Names(); !reflect.DeepEqual(got, want) {
@@ -58,7 +58,15 @@ func TestResolveListNormalisesInput(t *testing.T) {
 		{"github-copilot", Copilot},
 		{"github-copilot-cli", CopilotCLI},
 		{"open-code", Opencode},
-		{"opencode-v2", OpenCode2},
+		{"opencode2", Opencode},
+		{"opencode-v2", Opencode},
+		{"opencode1", OpenCode1},
+		{"opencode-v1", OpenCode1},
+		{"grok-build", Grok},
+		{"grok-cli", Grok},
+		{"grok-tui", Grok},
+		{"grok-desktop", Cursor},
+		{"grok-build-desktop", Cursor},
 		{"gemini-cli", Gemini},
 		{"antigravity", Antigravity},
 		{"agy", Antigravity},
@@ -134,7 +142,13 @@ func TestResolveListHandlesSingleHost(t *testing.T) {
 }
 
 func TestResolveListExpandsTheMetaName(t *testing.T) {
-	every := Names()
+	if !slices.Contains(Names(), OpenCode1) {
+		t.Fatalf("Names() = %v, want explicit %q selectable", Names(), OpenCode1)
+	}
+	every := allNames()
+	if slices.Contains(every, OpenCode1) {
+		t.Fatalf("all expansion includes %q: %v", OpenCode1, every)
+	}
 	// Naming a host before "all" keeps it where the caller put it and drops the
 	// later duplicate, so the expansion is Names() with that host moved first.
 	rest := slices.DeleteFunc(slices.Clone(every), func(name string) bool { return name == Cursor })

@@ -6,6 +6,8 @@ package catalog
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -26,29 +28,34 @@ const (
 	Copilot          = "copilot"
 	CopilotJetBrains = "copilot-jetbrains"
 	Codex            = "codex"
-	Opencode         = "opencode"
-	OpenCode2        = "opencode2"
-	ClaudeDesktop    = "claude-desktop"
-	Gemini           = "gemini"
-	OpenClaw         = "openclaw"
-	OMP              = "omp"
-	Antigravity      = "antigravity"
-	Zero             = "zero"
-	ZCode            = "zcode"
-	Devin            = "devin"
-	Grok             = "grok"
-	Kimi             = "kimi"
-	Kiro             = "kiro"
-	CommandCode      = "command-code"
-	IBMBob           = "ibm-bob"
-	CopilotCLI       = "copilot-cli"
-	Droid            = "droid"
-	Swival           = "swival"
-	Zed              = "zed"
-	Muse             = "muse"
-	PrimeAgent       = "prime-agent"
-	DSH              = "dsh"
-	Pi               = "pi"
+	// Opencode is OpenCode V2, the default host for the shared OpenCode config.
+	Opencode = "opencode"
+	// OpenCode2 is the older selector for V2; it resolves to Opencode.
+	OpenCode2 = "opencode2"
+	// OpenCode1 is the explicit legacy V1 host. It is selectable by name but
+	// excluded from the "all" expansion so one file never receives both shapes.
+	OpenCode1     = "opencode1"
+	ClaudeDesktop = "claude-desktop"
+	Gemini        = "gemini"
+	OpenClaw      = "openclaw"
+	OMP           = "omp"
+	Antigravity   = "antigravity"
+	Zero          = "zero"
+	ZCode         = "zcode"
+	Devin         = "devin"
+	Grok          = "grok"
+	Kimi          = "kimi"
+	Kiro          = "kiro"
+	CommandCode   = "command-code"
+	IBMBob        = "ibm-bob"
+	CopilotCLI    = "copilot-cli"
+	Droid         = "droid"
+	Swival        = "swival"
+	Zed           = "zed"
+	Muse          = "muse"
+	PrimeAgent    = "prime-agent"
+	DSH           = "dsh"
+	Pi            = "pi"
 )
 
 // All is the meta host name that selects every supported host at once. It is
@@ -67,18 +74,17 @@ func Adapters() map[string]platform.Adapter {
 		Copilot:          copilot.Adapter{},
 		CopilotJetBrains: copilotjetbrains.Adapter{},
 		Codex:            codex.Adapter{},
-		Opencode:         opencode.Adapter{},
+		OpenCode1:        opencode.Adapter{},
 	}
-	for name, adapter := range hosts.All() {
-		adapters[name] = adapter
-	}
+	maps.Copy(adapters, hosts.All())
 	return adapters
 }
 
 // Names returns the concrete, supported host names in sorted order, one per
-// adapter. It is what the "all" meta name expands to. An adapter that only
-// carries guidance (dsh, pi) is still selectable by name but is not swept into
-// "all", because it has no configuration file to write.
+// adapter. An adapter that only carries guidance (dsh, pi) is still selectable
+// by name but is not swept into "all", because it has no configuration file to
+// write. OpenCode V1 (opencode1) is also selectable but excluded from "all" by
+// resolveEntry so the sweep writes only the V2 shape to the shared file.
 func Names() []string {
 	adapters := Adapters()
 	names := make([]string, 0, len(adapters))
@@ -119,17 +125,26 @@ func Statuses() map[string]platform.AdapterStatus {
 // An empty entry is rejected so a typo such as "cursor,,codex" cannot be
 // mistaken for a valid request.
 func ResolveList(value, fallback string) ([]string, error) {
+	return ResolveListWith(value, fallback, resolveEntry)
+}
+
+// ResolveListWith resolves a comma-separated selector list through resolve.
+// It trims entry whitespace, rejects an empty entry, preserves the caller's
+// order, and drops duplicates after resolution. A single entry passes fallback
+// to resolve, while a comma-separated list passes an empty fallback so a
+// missing entry is an error instead of silently defaulting.
+func ResolveListWith(value, fallback string, resolve func(entry, fallback string) ([]string, error)) ([]string, error) {
 	if !strings.Contains(value, ",") {
-		return resolveEntry(value, fallback)
+		return resolve(value, fallback)
 	}
 
 	seen := make(map[string]bool)
 	resolved := make([]string, 0)
 	for entry := range strings.SplitSeq(value, ",") {
 		if strings.TrimSpace(entry) == "" {
-			return nil, errors.New("host list contains an empty value")
+			return nil, errors.New("list contains an empty value")
 		}
-		names, err := resolveEntry(entry, "")
+		names, err := resolve(entry, "")
 		if err != nil {
 			return nil, err
 		}
@@ -143,6 +158,12 @@ func ResolveList(value, fallback string) ([]string, error) {
 	return resolved, nil
 }
 
+// allNames is the concrete host set the "all" meta name expands to. OpenCode V1
+// stays out because OpenCode V2 owns the same configuration file.
+func allNames() []string {
+	return slices.DeleteFunc(Names(), func(name string) bool { return name == OpenCode1 })
+}
+
 // resolveEntry maps one host entry onto the catalog names it selects. Every name
 // selects itself, while the meta name "all" selects every supported host. An
 // empty entry falls back to fallback so callers can supply a default.
@@ -152,7 +173,7 @@ func resolveEntry(entry, fallback string) ([]string, error) {
 		name = normalize(fallback)
 	}
 	if name == All {
-		return Names(), nil
+		return allNames(), nil
 	}
 	if _, ok := Adapters()[name]; !ok {
 		return nil, fmt.Errorf("unsupported host %q (supported: %s, or %s)", name, strings.Join(Names(), ", "), All)
@@ -177,10 +198,14 @@ func normalize(name string) string {
 		return Copilot
 	case "github-copilot-cli":
 		return CopilotCLI
-	case "open-code":
+	case "open-code", "opencode2", "opencode-v2", "open-code2":
 		return Opencode
-	case "opencode-v2", "open-code2":
-		return OpenCode2
+	case "opencode-v1", "open-code1":
+		return OpenCode1
+	case "grok-build", "grok-cli", "grok-tui":
+		return Grok
+	case "grok-desktop", "grok-build-desktop":
+		return Cursor
 	case "gemini-cli":
 		return Gemini
 	case "antigravity-cli", "agy":

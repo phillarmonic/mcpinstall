@@ -1,6 +1,7 @@
 package install
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -61,10 +62,10 @@ func TestRunSkillsInstallsAndRemoves(t *testing.T) {
 			t.Fatalf("%s paths = %v", result.Agent, result.Paths)
 		}
 	}
-	if results[0].Paths[0] != ".claude/skills/demo/SKILL.md" {
+	if results[0].Paths[0] != filepath.Join(".claude", "skills", "demo", "SKILL.md") {
 		t.Fatalf("claude path = %q", results[0].Paths[0])
 	}
-	if results[1].Paths[0] != ".agents/skills/demo/SKILL.md" {
+	if results[1].Paths[0] != filepath.Join(".agents", "skills", "demo", "SKILL.md") {
 		t.Fatalf("agents path = %q", results[1].Paths[0])
 	}
 
@@ -111,8 +112,14 @@ func TestRunHooksSkipsGlobalOnlyHostsAtProjectScope(t *testing.T) {
 	if results[1].Error != "" || len(results[1].Paths) != 0 {
 		t.Fatalf("codex result = %+v", results[1])
 	}
+	if !results[1].Skipped || len(results[1].Paths) != 0 {
+		t.Fatalf("codex result should be skipped: %+v", results[1])
+	}
 	if len(results[1].Warnings) != 1 || !strings.Contains(results[1].Warnings[0], "no project-level hooks configuration") {
 		t.Fatalf("codex warnings = %v", results[1].Warnings)
+	}
+	if got := HookSummary(results, false, false); got != "1 configured, 1 skipped" {
+		t.Fatalf("HookSummary = %q", got)
 	}
 }
 
@@ -133,10 +140,10 @@ func TestRunHooksInstallsAndRemoves(t *testing.T) {
 	if len(results) != 2 {
 		t.Fatalf("results = %d", len(results))
 	}
-	if results[0].Paths[0] != ".claude/settings.json" {
+	if results[0].Paths[0] != filepath.Join(".claude", "settings.json") {
 		t.Fatalf("claude path = %q", results[0].Paths[0])
 	}
-	if results[1].Paths[0] != ".cursor/hooks.json" {
+	if results[1].Paths[0] != filepath.Join(".cursor", "hooks.json") {
 		t.Fatalf("cursor path = %q", results[1].Paths[0])
 	}
 

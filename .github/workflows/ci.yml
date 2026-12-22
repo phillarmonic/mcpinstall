@@ -1,0 +1,152 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "zensical.toml"
+  # A direct push to master is what a release tag normally points at, so it
+  # runs the same gate a pull request does. Without this, a red commit reaches
+  # a tag and the release fails after the fact.
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "zensical.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOLANGCI_LINT_VERSION: v2.15.0
+  GOSEC_VERSION: v2.30.0
+  GOVULNCHECK_VERSION: v1.9.0
+  # A self-hosted runner can inherit GOROOT from the shell that started it,
+  # which would mix its Go installation with the one setup-go installs.
+  GOROOT: ""
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          # go.mod records the minimum Go version a consumer needs. CI follows
+          # the newest 1.26 patch so a stdlib advisory cannot turn the gate red.
+          go-version: '1.26'
+          check-latest: true
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      # Pinned instead of `go install ...@latest` so a fresh drun release
+      # cannot turn an unrelated pull request red.
+      - name: Set up xdrun
+        uses: phillarmonic/setup-drun@v2
+        with:
+          version: v2
+      # The action fetches the prebuilt binary for this platform and caches
+      # it, skipping a compile of golangci-lint and its dependency tree.
+      # install-only leaves the run itself to xdrun, so this step matches a
+      # laptop.
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          install-mode: binary
+          install-only: true
+          verify: false
+      - name: Cache Go build data
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-
+      # Warm the restored module cache once, so xdrun's build, vet, test, and
+      # tool installs read from disk instead of fetching the same modules.
+      - name: Download Go modules
+        run: go mod download
+      # gosec publishes release tarballs but no setup action, and govulncheck
+      # publishes no release assets at all, so both compile from source under a
+      # pin. The module cache makes that a cost only when a pin moves.
+      - name: Cache Go-installed tools
+        id: tools
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin
+          key: go-tools-${{ runner.os }}-${{ env.GOSEC_VERSION }}-${{ env.GOVULNCHECK_VERSION }}
+      - name: Install Go-installed tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@${{ env.GOSEC_VERSION }}
+          go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
+      - name: Verify
+        run: xdrun ci
+
+  # Use the self-hosted Mac when it is online and idle, and a GitHub runner
+  # otherwise. Fork pull requests get no secrets, so they use a GitHub runner.
+  pick-macos:
+    name: Pick macOS runner
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          ORG: ${{ github.repository_owner }}
+        run: |
+          idle=0
+          if [ -n "$GH_TOKEN" ]; then
+            idle=$(gh api "orgs/$ORG/actions/runners?per_page=100" --jq '[.runners[]
+              | select(.status == "online" and (.busy | not))
+              | select([.labels[].name] | contains(["self-hosted", "macOS", "ARM64"]))] | length') || idle=0
+          fi
+          if [ "$idle" -gt 0 ]; then
+            runner='["self-hosted", "macOS", "ARM64"]'
+          else
+            runner='"macos-latest"'
+          fi
+          echo "macOS jobs run on $runner"
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: ${{ matrix.os }} tests
+    needs: pick-macos
+    runs-on: ${{ matrix.os == 'macos-latest' && fromJSON(needs.pick-macos.outputs.runner) || matrix.os }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          # go.mod records the minimum Go version a consumer needs. CI follows
+          # the newest 1.26 patch so a stdlib advisory cannot turn the gate red.
+          go-version: '1.26'
+          check-latest: true
+          # On a self-hosted runner this would upload its owner's Go caches.
+          cache: ${{ runner.environment == 'github-hosted' }}
+      # Host configuration paths differ on Windows, macOS, and Linux, so the
+      # suite runs natively on each operating system instead of only Linux.
+      - name: Run Go tests
+        run: go test ./...

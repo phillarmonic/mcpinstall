@@ -13,10 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/phillarmonic/mcpinstall/platform"
 	"github.com/phillarmonic/mcpinstall/platform/common"
+	"github.com/phillarmonic/mcpinstall/platform/opencode"
 )
 
 // Kind selects the writer a descriptor uses.
@@ -31,34 +33,37 @@ const (
 	TOMLTop
 	// Muse writes to whichever of mcpServers/mcp_servers the file already uses.
 	Muse
+	// OpenCodeV2 writes OpenCode's nested mcp.servers shape and migrates a
+	// managed V1 entry from directly under mcp.
+	OpenCodeV2
 )
 
 // Descriptor is one host adapter expressed as data.
 type Descriptor struct {
-	// Host is the catalog name.
-	Host string
-	// Label names the file in warnings.
-	Label string
-	// Capabilities describes the host's configuration format and server key.
-	Capabilities platform.Capabilities
-	// Scopes lists the scopes the host supports. Empty means both.
-	Scopes []platform.Scope
 	// Path resolves the configuration file for the target scope.
 	Path func(platform.Target) (string, error)
-	// Kind selects the writer.
-	Kind Kind
-	// Key is the server map's key, dotted for JSONNested.
-	Key string
-	// LegacyKey migrates an older key onto Key when present.
-	LegacyKey string
 	// Validate rejects an identity the host cannot load. Nil accepts every
 	// identity the shared validator already accepted.
 	Validate func(common.Options) error
 	// Entry builds the host-specific server entry.
 	Entry func(common.Options) (map[string]any, error)
+	// Host is the catalog name.
+	Host string
+	// Label names the file in warnings.
+	Label string
+	// Key is the server map's key, dotted for JSONNested.
+	Key string
+	// LegacyKey migrates an older key onto Key when present.
+	LegacyKey string
 	// Unsupported, when set, explains why the host has no writer. It is
 	// reported by an explicit selection and skipped by "all".
 	Unsupported string
+	// Capabilities describes the host's configuration format and server key.
+	Capabilities platform.Capabilities
+	// Scopes lists the scopes the host supports. Empty means both.
+	Scopes []platform.Scope
+	// Kind selects the writer.
+	Kind Kind
 }
 
 // Name is the catalog name.
@@ -82,12 +87,7 @@ func (d Descriptor) SupportsScope(scope platform.Scope) bool {
 	if len(d.Scopes) == 0 {
 		return true
 	}
-	for _, supported := range d.Scopes {
-		if supported == scope {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(d.Scopes, scope)
 }
 
 // Install merges the managed entry into the host configuration.
@@ -100,7 +100,7 @@ func (d Descriptor) Install(target platform.Target, opts common.Options) ([]stri
 		return nil, nil, err
 	}
 	if d.Validate != nil {
-		if err := d.Validate(opts); err != nil {
+		if err = d.Validate(opts); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -139,6 +139,8 @@ func (d Descriptor) Install(target platform.Target, opts common.Options) ([]stri
 		)
 	case Muse:
 		changed, warning, err = upsertMuse(path, d.Label, opts, entry)
+	case OpenCodeV2:
+		return opencode.InstallV2(target, d.Label, opts, entry)
 	default:
 		err = fmt.Errorf("%s: unknown writer kind", d.Host)
 	}
@@ -178,6 +180,8 @@ func (d Descriptor) Remove(target platform.Target, opts common.Options) ([]strin
 		changed, warning, err = common.RemoveTOMLMCPServer(path, d.Label, d.Key, name, opts)
 	case Muse:
 		changed, warning, err = removeMuse(path, d.Label, name, opts)
+	case OpenCodeV2:
+		return opencode.RemoveAll(target, d.Label, name, opts)
 	default:
 		err = fmt.Errorf("%s: unknown writer kind", d.Host)
 	}
@@ -224,12 +228,20 @@ func upsertMuse(path, label string, opts common.Options, entry map[string]any) (
 		root[key] = servers
 	}
 
-	if _, exists := servers[opts.ServerName]; exists && !opts.Force {
+	if existing, exists := servers[opts.ServerName]; exists && !opts.Force {
+		warning := ""
+		if !common.EqualValues(existing, entry) {
+			warning = common.KeptDifferentWarning(label, path)
+		}
 		if _, hasSchema := root["schema_version"]; hasSchema {
-			return false, "", nil
+			return false, warning, nil
 		}
 		root["schema_version"] = 1
-		return common.WriteJSON(path, root, opts)
+		changed, _, err := common.WriteJSON(path, root, opts)
+		if err != nil {
+			return false, "", err
+		}
+		return changed, warning, nil
 	}
 	servers[opts.ServerName] = entry
 	if _, hasSchema := root["schema_version"]; !hasSchema {

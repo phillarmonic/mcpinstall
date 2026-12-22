@@ -83,10 +83,10 @@ func TestNestedClaudeInstallAndRemovePreservesOtherHooks(t *testing.T) {
 	}
 
 	target := platform.Target{Scope: platform.ScopeProject, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{
-		hook(SessionStart, "/opt/backstage hook --event session-start"),
-		{Event: PreToolUse, Matcher: "Bash", Command: "/opt/backstage hook --event pre-tool-use"},
+		hook(SessionStart, "/opt/myserver hook --event session-start"),
+		{Event: PreToolUse, Matcher: "Bash", Command: "/opt/myserver hook --event pre-tool-use"},
 	}
 	paths, _, err := InstallOne(target, "claude", list, opts)
 	if err != nil {
@@ -106,7 +106,7 @@ func TestNestedClaudeInstallAndRemovePreservesOtherHooks(t *testing.T) {
 		t.Fatalf("unrelated hook changed: %v", got)
 	}
 	ours := asMap(t, start[1])
-	if got := ours["hooks"].([]any)[0].(map[string]any)["command"]; got != "/opt/backstage hook --event session-start" {
+	if got := ours["hooks"].([]any)[0].(map[string]any)["command"]; got != "/opt/myserver hook --event session-start" {
 		t.Fatalf("command = %v", got)
 	}
 	pre := asList(t, hooks["PreToolUse"])
@@ -152,7 +152,7 @@ func TestInstallClearsManagedEntriesFromOtherEvents(t *testing.T) {
 	seed := map[string]any{
 		"hooks": map[string]any{
 			"OldEvent": []any{
-				map[string]any{"matcher": "", "hooks": []any{map[string]any{"type": "command", "command": "backstage old"}}},
+				map[string]any{"matcher": "", "hooks": []any{map[string]any{"type": "command", "command": "myserver old"}}},
 			},
 		},
 	}
@@ -162,7 +162,7 @@ func TestInstallClearsManagedEntriesFromOtherEvents(t *testing.T) {
 	}
 
 	target := platform.Target{Scope: platform.ScopeProject, Root: root}
-	if _, _, err := InstallOne(target, "claude", []Hook{hook(SessionStart, "/opt/backstage start")}, Options{Marker: "backstage"}); err != nil {
+	if _, _, err := InstallOne(target, "claude", []Hook{hook(SessionStart, "/opt/myserver start")}, Options{Marker: "myserver"}); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 	cfg := readJSON(t, path)
@@ -186,8 +186,8 @@ func TestDroidRefusesToShadowSettingsHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	list := []Hook{hook(SessionStart, "/opt/backstage start")}
-	if _, _, err := InstallOne(target, "droid", list, Options{Marker: "backstage"}); err == nil || !strings.Contains(err.Error(), "keeps Droid hooks") {
+	list := []Hook{hook(SessionStart, "/opt/myserver start")}
+	if _, _, err := InstallOne(target, "droid", list, Options{Marker: "myserver"}); err == nil || !strings.Contains(err.Error(), "keeps Droid hooks") {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -195,13 +195,13 @@ func TestDroidRefusesToShadowSettingsHooks(t *testing.T) {
 	if err := os.WriteFile(hooksPath, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := InstallOne(target, "droid", list, Options{Marker: "backstage"}); err != nil {
+	if _, _, err := InstallOne(target, "droid", list, Options{Marker: "myserver"}); err != nil {
 		t.Fatalf("install with hooks.json present: %v", err)
 	}
 }
 
 func TestUnknownHookEventRejected(t *testing.T) {
-	err := Validate([]Hook{{Event: Event("not-an-event"), Command: "backstage hook"}}, Options{Marker: "backstage"})
+	err := Validate([]Hook{{Event: Event("not-an-event"), Command: "myserver hook"}}, Options{Marker: "myserver"})
 	if err == nil || !strings.Contains(err.Error(), "unsupported hook event") {
 		t.Fatalf("err = %v", err)
 	}
@@ -214,13 +214,13 @@ func TestKiroRejectsDifferentVersion(t *testing.T) {
 	if err := os.MkdirAll(home, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(home, "backstage.json")
+	path := filepath.Join(home, "myserver.json")
 	if err := os.WriteFile(path, []byte(`{"version":"v2","hooks":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KIRO_HOME", filepath.Join(root, "kiro"))
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	paths, warnings, err := InstallOne(target, "kiro", []Hook{hook(SessionStart, "/opt/backstage start")}, Options{Marker: "backstage"})
+	paths, warnings, err := InstallOne(target, "kiro", []Hook{hook(SessionStart, "/opt/myserver start")}, Options{Marker: "myserver"})
 	if err != nil {
 		t.Fatalf("install: %v", err)
 	}
@@ -235,14 +235,14 @@ func TestKiroRejectsDifferentVersion(t *testing.T) {
 func TestInstallRejectsCommandWithoutMarker(t *testing.T) {
 	clearHookEnv(t)
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: t.TempDir()}
-	_, _, err := InstallOne(target, "claude", []Hook{hook(SessionStart, "/usr/bin/other start")}, Options{Marker: "backstage"})
+	_, _, err := InstallOne(target, "claude", []Hook{hook(SessionStart, "/usr/bin/other start")}, Options{Marker: "myserver"})
 	if err == nil || !strings.Contains(err.Error(), "must contain the marker") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestMarkerValidation(t *testing.T) {
-	if err := ValidateMarker("backstage"); err != nil {
+	if err := ValidateMarker("myserver"); err != nil {
 		t.Fatalf("valid marker rejected: %v", err)
 	}
 	for _, marker := range []string{"", "bad marker", "../x", ".hidden"} {
@@ -256,10 +256,10 @@ func TestCursorFlatShapeAndRemoval(t *testing.T) {
 	clearHookEnv(t)
 	root := t.TempDir()
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{
-		hook(SessionStart, "/opt/backstage hook --event session-start"),
-		{Event: PreToolUse, Matcher: "Shell", Command: "/opt/backstage hook --event pre-tool-use"},
+		hook(SessionStart, "/opt/myserver hook --event session-start"),
+		{Event: PreToolUse, Matcher: "Shell", Command: "/opt/myserver hook --event pre-tool-use"},
 	}
 
 	paths, _, err := InstallOne(target, "cursor", list, opts)
@@ -277,7 +277,7 @@ func TestCursorFlatShapeAndRemoval(t *testing.T) {
 	hooks := asMap(t, cfg["hooks"])
 	start := asList(t, hooks["sessionStart"])
 	entry := asMap(t, start[0])
-	if entry["type"] != "command" || entry["command"] != "/opt/backstage hook --event session-start" {
+	if entry["type"] != "command" || entry["command"] != "/opt/myserver hook --event session-start" {
 		t.Fatalf("entry = %v", entry)
 	}
 	pre := asMap(t, asList(t, hooks["preToolUse"])[0])
@@ -297,13 +297,13 @@ func TestGeminiMapsItsOwnEventVocabulary(t *testing.T) {
 	clearHookEnv(t)
 	root := t.TempDir()
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{
-		hook(SessionStart, "/opt/backstage hook --event session-start"),
-		hook(PreToolUse, "/opt/backstage hook --event pre-tool-use"),
-		hook(PostToolUse, "/opt/backstage hook --event post-tool-use"),
-		hook(PreCompact, "/opt/backstage hook --event pre-compact"),
-		hook(UserPromptSubmit, "/opt/backstage hook --event user-prompt"),
+		hook(SessionStart, "/opt/myserver hook --event session-start"),
+		hook(PreToolUse, "/opt/myserver hook --event pre-tool-use"),
+		hook(PostToolUse, "/opt/myserver hook --event post-tool-use"),
+		hook(PreCompact, "/opt/myserver hook --event pre-compact"),
+		hook(UserPromptSubmit, "/opt/myserver hook --event user-prompt"),
 	}
 
 	paths, warnings, err := InstallOne(target, "gemini", list, opts)
@@ -332,17 +332,17 @@ func TestAntigravityUsesNamedGroupAndMixedShapes(t *testing.T) {
 	clearHookEnv(t)
 	root := t.TempDir()
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{
-		hook(SessionStart, "/opt/backstage hook --event session-start"),
-		hook(PreToolUse, "/opt/backstage hook --event pre-tool-use"),
+		hook(SessionStart, "/opt/myserver hook --event session-start"),
+		hook(PreToolUse, "/opt/myserver hook --event pre-tool-use"),
 	}
 
 	if _, _, err := InstallOne(target, "antigravity", list, opts); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 	cfg := readJSON(t, filepath.Join(root, ".gemini", "config", "hooks.json"))
-	group := asMap(t, cfg["backstage"])
+	group := asMap(t, cfg["myserver"])
 	lifecycle := asMap(t, asList(t, group["PreInvocation"])[0])
 	if _, ok := lifecycle["command"]; !ok {
 		t.Fatalf("lifecycle entry is not flat: %v", lifecycle)
@@ -357,10 +357,10 @@ func TestZeroUsesExecFormAndGeneratedIDs(t *testing.T) {
 	clearHookEnv(t)
 	root := t.TempDir()
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{{
 		Event:   SessionStart,
-		Command: "/opt/backstage",
+		Command: "/opt/myserver",
 		Args:    []string{"hook", "--event", "session-start"},
 	}}
 
@@ -377,10 +377,10 @@ func TestZeroUsesExecFormAndGeneratedIDs(t *testing.T) {
 		t.Fatalf("enabled = %v", cfg["enabled"])
 	}
 	entry := asMap(t, asList(t, cfg["hooks"])[0])
-	if entry["id"] != "backstage-session-start" || entry["event"] != "sessionStart" {
+	if entry["id"] != "myserver-session-start" || entry["event"] != "sessionStart" {
 		t.Fatalf("entry = %v", entry)
 	}
-	if entry["command"] != "/opt/backstage" {
+	if entry["command"] != "/opt/myserver" {
 		t.Fatalf("command = %v", entry["command"])
 	}
 	if args := asList(t, entry["args"]); len(args) != 3 || args[0] != "hook" {
@@ -399,10 +399,10 @@ func TestZCodeUsesProcessEntries(t *testing.T) {
 	clearHookEnv(t)
 	root := t.TempDir()
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{{
 		Event:   UserPromptSubmit,
-		Command: "/opt/backstage",
+		Command: "/opt/myserver",
 		Args:    []string{"hook", "--event", "user-prompt"},
 	}}
 
@@ -422,10 +422,10 @@ func TestZCodeUsesProcessEntries(t *testing.T) {
 	events := asMap(t, hooksBlock["events"])
 	group := asMap(t, asList(t, events["UserPromptSubmit"])[0])
 	handler := asMap(t, asList(t, group["hooks"])[0])
-	if handler["type"] != "process" || handler["command"] != "/opt/backstage" {
+	if handler["type"] != "process" || handler["command"] != "/opt/myserver" {
 		t.Fatalf("handler = %v", handler)
 	}
-	if handler["statusMessage"] != "backstage user-prompt" {
+	if handler["statusMessage"] != "myserver user-prompt" {
 		t.Fatalf("statusMessage = %v", handler["statusMessage"])
 	}
 
@@ -451,10 +451,10 @@ func TestKimiWritesTOMLHooksAndPreservesConfig(t *testing.T) {
 	}
 	t.Setenv("KIMI_CODE_HOME", home)
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{
-		hook(SessionStart, "/opt/backstage hook --event session-start"),
-		hook(PostToolUseFailure, "/opt/backstage hook --event post-tool-use"),
+		hook(SessionStart, "/opt/myserver hook --event session-start"),
+		hook(PostToolUseFailure, "/opt/myserver hook --event post-tool-use"),
 	}
 
 	paths, _, err := InstallOne(target, "kimi", list, opts)
@@ -481,7 +481,7 @@ func TestKimiWritesTOMLHooksAndPreservesConfig(t *testing.T) {
 		t.Fatalf("hooks = %T %v", cfg["hooks"], cfg["hooks"])
 	}
 	first := entries[0].(map[string]any)
-	if first["event"] != "SessionStart" || first["command"] != "/opt/backstage hook --event session-start" {
+	if first["event"] != "SessionStart" || first["command"] != "/opt/myserver hook --event session-start" {
 		t.Fatalf("first hook = %v", first)
 	}
 
@@ -506,17 +506,17 @@ func TestKiroV3WritesStandaloneRegistration(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("KIRO_HOME", filepath.Join(root, "kiro"))
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 	list := []Hook{
-		hook(SessionStart, "/opt/backstage hook --event session-start"),
-		hook(PreToolUse, "/opt/backstage hook --event pre-tool-use"),
+		hook(SessionStart, "/opt/myserver hook --event session-start"),
+		hook(PreToolUse, "/opt/myserver hook --event pre-tool-use"),
 	}
 
 	paths, _, err := InstallOne(target, "kiro", list, opts)
 	if err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	path := filepath.Join(root, "kiro", "hooks", "backstage.json")
+	path := filepath.Join(root, "kiro", "hooks", "myserver.json")
 	if len(paths) != 1 || paths[0] != path {
 		t.Fatalf("paths = %v", paths)
 	}
@@ -529,14 +529,14 @@ func TestKiroV3WritesStandaloneRegistration(t *testing.T) {
 		t.Fatalf("hooks = %v", entries)
 	}
 	first := asMap(t, entries[0])
-	if first["name"] != "backstage-session-start" || first["trigger"] != "SessionStart" {
+	if first["name"] != "myserver-session-start" || first["trigger"] != "SessionStart" {
 		t.Fatalf("entry = %v", first)
 	}
 	if first["timeout"] != float64(5) {
 		t.Fatalf("SessionStart timeout = %v", first["timeout"])
 	}
 	action := asMap(t, first["action"])
-	if action["type"] != "command" || action["command"] != "/opt/backstage hook --event session-start" {
+	if action["type"] != "command" || action["command"] != "/opt/myserver hook --event session-start" {
 		t.Fatalf("action = %v", action)
 	}
 
@@ -550,27 +550,27 @@ func TestKiroV3WritesStandaloneRegistration(t *testing.T) {
 
 func TestJSONHookShapes(t *testing.T) {
 	clearHookEnv(t)
-	opts := Options{Marker: "backstage"}
-	list := []Hook{hook(SessionStart, "/opt/backstage start")}
+	opts := Options{Marker: "myserver"}
+	list := []Hook{hook(SessionStart, "/opt/myserver start")}
 
 	cases := []struct {
-		agent string
 		path  func(string) string
 		check func(*testing.T, map[string]any)
+		agent string
 	}{
 		{
 			agent: "codex",
 			path:  func(root string) string { return filepath.Join(root, ".codex", "hooks.json") },
 			check: func(t *testing.T, cfg map[string]any) {
 				entry := asMap(t, asList(t, asMap(t, cfg["hooks"])["SessionStart"])[0])
-				if asMap(t, asList(t, entry["hooks"])[0])["command"] != "/opt/backstage start" {
+				if asMap(t, asList(t, entry["hooks"])[0])["command"] != "/opt/myserver start" {
 					t.Fatalf("entry = %v", entry)
 				}
 			},
 		},
 		{
 			agent: "grok",
-			path:  func(root string) string { return filepath.Join(root, ".grok", "hooks", "backstage.json") },
+			path:  func(root string) string { return filepath.Join(root, ".grok", "hooks", "myserver.json") },
 			check: func(t *testing.T, cfg map[string]any) {
 				if _, ok := asMap(t, cfg["hooks"])["SessionStart"]; !ok {
 					t.Fatalf("cfg = %v", cfg)
@@ -613,13 +613,13 @@ func TestJSONHookShapes(t *testing.T) {
 		},
 		{
 			agent: "copilot-cli",
-			path:  func(root string) string { return filepath.Join(root, ".copilot", "hooks", "backstage.json") },
+			path:  func(root string) string { return filepath.Join(root, ".copilot", "hooks", "myserver.json") },
 			check: func(t *testing.T, cfg map[string]any) {
 				if cfg["version"] != float64(1) {
 					t.Fatalf("version = %v", cfg["version"])
 				}
 				entry := asMap(t, asList(t, asMap(t, cfg["hooks"])["SessionStart"])[0])
-				if entry["command"] != "/opt/backstage start" {
+				if entry["command"] != "/opt/myserver start" {
 					t.Fatalf("entry = %v", entry)
 				}
 				if _, ok := entry["matcher"]; ok {
@@ -682,8 +682,8 @@ func TestDevinMapsPostCompact(t *testing.T) {
 	clearHookEnv(t)
 	root := t.TempDir()
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	opts := Options{Marker: "backstage"}
-	list := []Hook{hook(PostCompact, "/opt/backstage compact")}
+	opts := Options{Marker: "myserver"}
+	list := []Hook{hook(PostCompact, "/opt/myserver compact")}
 
 	paths, _, err := InstallOne(target, "devin", list, opts)
 	if err != nil {
@@ -694,7 +694,7 @@ func TestDevinMapsPostCompact(t *testing.T) {
 		t.Fatalf("PostCompaction missing: %v", cfg)
 	}
 
-	_, warnings, err := InstallOne(target, "devin", []Hook{hook(PreCompact, "/opt/backstage pre-compact")}, opts)
+	_, warnings, err := InstallOne(target, "devin", []Hook{hook(PreCompact, "/opt/myserver pre-compact")}, opts)
 	if err != nil {
 		t.Fatalf("pre-compact install: %v", err)
 	}
@@ -711,8 +711,8 @@ func TestResolveListExpandsAllAndRejectsUnsupported(t *testing.T) {
 	if len(all) != len(Names()) {
 		t.Fatalf("all = %v, want %d hosts", all, len(Names()))
 	}
-	if _, err := ResolveList("opencode"); err == nil || !strings.Contains(err.Error(), "TypeScript") {
-		t.Fatalf("opencode err = %v", err)
+	if _, resolveErr := ResolveList("opencode"); resolveErr == nil || !strings.Contains(resolveErr.Error(), "TypeScript") {
+		t.Fatalf("opencode err = %v", resolveErr)
 	}
 	alias, err := ResolveList("kiro-cli")
 	if err != nil {

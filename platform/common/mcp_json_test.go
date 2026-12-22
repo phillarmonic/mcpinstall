@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -97,17 +98,25 @@ func TestUpsertPreservesMalformedFile(t *testing.T) {
 
 func TestUpsertLeavesExistingEntryAlone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".mcp.json")
-	original := `{"mcpServers":{"test-server":{"command":"/custom/path"}}}`
+	original := `{"mcpServers":{"test-server":{"command":"/custom/path","headers":{"Authorization":"Bearer secret-token"}}}}`
 	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	changed, warning, err := UpsertMCPServer(path, "test settings", testServerName, testManagedServer(), Options{})
-	if err != nil || warning != "" {
-		t.Fatalf("upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	if err != nil {
+		t.Fatalf("upsert: %v", err)
 	}
 	if changed {
 		t.Fatal("a user-customised entry must not be rewritten without force")
+	}
+	if !IsKeptDifferentWarning(warning) || !strings.Contains(warning, "--force") {
+		t.Fatalf("warning = %q, want a differing-entry outcome naming --force", warning)
+	}
+	for _, secret := range []string{"secret-token", "Bearer", "/custom/path"} {
+		if strings.Contains(warning, secret) {
+			t.Fatalf("warning leaked existing entry content %q: %q", secret, warning)
+		}
 	}
 
 	got, err := os.ReadFile(path)
@@ -131,6 +140,27 @@ func TestUpsertForceReplacesExistingEntry(t *testing.T) {
 	server := serversOf(t, readJSON(t, path), "mcpServers")[testServerName]
 	if server.(map[string]any)["command"] != testCommand {
 		t.Fatalf("entry was not replaced: %#v", server)
+	}
+}
+
+func TestUpsertDryRunReportsDifferentEntryWithoutChangingIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".mcp.json")
+	original := `{"mcpServers":{"test-server":{"command":"/custom/path"}}}`
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, warning, err := UpsertMCPServer(path, "test settings", testServerName, testManagedServer(), Options{DryRun: true})
+	if err != nil || changed || !IsKeptDifferentWarning(warning) {
+		t.Fatalf("dry-run differing upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	changed, warning, err = UpsertMCPServer(path, "test settings", testServerName, testManagedServer(), Options{DryRun: true, Force: true})
+	if err != nil || !changed || warning != "" {
+		t.Fatalf("dry-run forced upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != original {
+		t.Fatalf("dry run changed file: %q, %v", got, err)
 	}
 }
 

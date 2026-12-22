@@ -24,8 +24,8 @@ func demoSkill() Skill {
 }
 
 func TestMarkContentInsertsAfterFrontmatter(t *testing.T) {
-	got := MarkContent(demoSkill().Content, "backstage")
-	wantMarker := "<!-- backstage-managed: skill -->"
+	got := MarkContent(demoSkill().Content, "myserver")
+	wantMarker := "<!-- myserver-managed: skill -->"
 	if !strings.Contains(got, wantMarker) {
 		t.Fatalf("marker missing from %q", got)
 	}
@@ -35,16 +35,16 @@ func TestMarkContentInsertsAfterFrontmatter(t *testing.T) {
 }
 
 func TestMarkContentPrependsWithoutFrontmatter(t *testing.T) {
-	got := MarkContent("# Demo\n", "backstage")
-	if !strings.HasPrefix(got, "<!-- backstage-managed: skill -->\n\n# Demo\n") {
+	got := MarkContent("# Demo\n", "myserver")
+	if !strings.HasPrefix(got, "<!-- myserver-managed: skill -->\n\n# Demo\n") {
 		t.Fatalf("unexpected content:\n%s", got)
 	}
 }
 
 func TestMarkContentKeepsCRLF(t *testing.T) {
 	content := "---\r\nname: demo\r\n---\r\n\r\n# Demo\r\n"
-	got := MarkContent(content, "backstage")
-	if !strings.Contains(got, "---\r\n\r\n<!-- backstage-managed: skill -->\r\n\r\n# Demo") {
+	got := MarkContent(content, "myserver")
+	if !strings.Contains(got, "---\r\n\r\n<!-- myserver-managed: skill -->\r\n\r\n# Demo") {
 		t.Fatalf("unexpected content: %q", got)
 	}
 	if strings.Contains(strings.ReplaceAll(got, "\r\n", ""), "\n") {
@@ -53,8 +53,8 @@ func TestMarkContentKeepsCRLF(t *testing.T) {
 }
 
 func TestMarkContentIsIdempotent(t *testing.T) {
-	once := MarkContent(demoSkill().Content, "backstage")
-	twice := MarkContent(once, "backstage")
+	once := MarkContent(demoSkill().Content, "myserver")
+	twice := MarkContent(once, "myserver")
 	if once != twice {
 		t.Fatalf("marker was added twice:\n%s\n---\n%s", once, twice)
 	}
@@ -64,7 +64,7 @@ func TestInstallAndRemoveClaudeSkill(t *testing.T) {
 	clearSkillEnv(t)
 	root := t.TempDir()
 	target := platform.Target{Scope: platform.ScopeProject, Root: root}
-	opts := Options{Marker: "backstage"}
+	opts := Options{Marker: "myserver"}
 
 	paths, warnings, err := InstallOne(target, "claude", []Skill{demoSkill()}, opts)
 	if err != nil {
@@ -81,7 +81,7 @@ func TestInstallAndRemoveClaudeSkill(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if !strings.Contains(string(data), "<!-- backstage-managed: skill -->") {
+	if !strings.Contains(string(data), "<!-- myserver-managed: skill -->") {
 		t.Fatalf("installed file has no marker:\n%s", data)
 	}
 
@@ -117,18 +117,18 @@ func TestInstallRefusesUnmanagedSkillAndForceReplacesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := InstallOne(target, "claude", []Skill{demoSkill()}, Options{Marker: "backstage"}); err == nil {
+	if _, _, err := InstallOne(target, "claude", []Skill{demoSkill()}, Options{Marker: "myserver"}); err == nil {
 		t.Fatal("install overwrote an unmanaged skill without force")
 	}
 	if data, _ := os.ReadFile(path); string(data) != "# hand-written\n" {
 		t.Fatalf("unmanaged file changed: %s", data)
 	}
 
-	if _, _, err := InstallOne(target, "claude", []Skill{demoSkill()}, Options{Marker: "backstage", Force: true}); err != nil {
+	if _, _, err := InstallOne(target, "claude", []Skill{demoSkill()}, Options{Marker: "myserver", Force: true}); err != nil {
 		t.Fatalf("forced install: %v", err)
 	}
 	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "<!-- backstage-managed: skill -->") {
+	if !strings.Contains(string(data), "<!-- myserver-managed: skill -->") {
 		t.Fatalf("forced install left no marker:\n%s", data)
 	}
 }
@@ -145,7 +145,7 @@ func TestRemovePreservesUnmanagedSkill(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	paths, warnings, err := RemoveOne(target, "claude", []Skill{{Name: "demo"}}, Options{Marker: "backstage"})
+	paths, warnings, err := RemoveOne(target, "claude", []Skill{{Name: "demo"}}, Options{Marker: "myserver"})
 	if err != nil {
 		t.Fatalf("remove: %v", err)
 	}
@@ -188,6 +188,33 @@ func TestGlobalSkillPathsHonorRelocations(t *testing.T) {
 	}
 	if want := filepath.Join(root, "copilot-home", "skills"); copilot != want {
 		t.Fatalf("copilot = %s, want %s", copilot, want)
+	}
+}
+
+func TestCursorSkillsUseHistoricalPathsThroughDesktopAliases(t *testing.T) {
+	clearSkillEnv(t)
+	root := t.TempDir()
+	opts := Options{Marker: "myserver"}
+
+	projectTarget := platform.Target{Scope: platform.ScopeProject, Root: root}
+	paths, _, err := InstallOne(projectTarget, "grok-desktop", []Skill{demoSkill()}, opts)
+	if err != nil {
+		t.Fatalf("project install: %v", err)
+	}
+	wantProject := filepath.Join(root, ".cursor", "skills", "demo", "SKILL.md")
+	if len(paths) != 1 || paths[0] != wantProject {
+		t.Fatalf("project paths = %v, want [%s]", paths, wantProject)
+	}
+
+	globalRoot := t.TempDir()
+	globalTarget := platform.Target{Scope: platform.ScopeGlobal, Root: globalRoot}
+	paths, _, err = InstallOne(globalTarget, "grok-build-desktop", []Skill{demoSkill()}, opts)
+	if err != nil {
+		t.Fatalf("global install: %v", err)
+	}
+	wantGlobal := filepath.Join(globalRoot, ".cursor", "skills", "demo", "SKILL.md")
+	if len(paths) != 1 || paths[0] != wantGlobal {
+		t.Fatalf("global paths = %v, want [%s]", paths, wantGlobal)
 	}
 }
 

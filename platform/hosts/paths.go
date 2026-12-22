@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/phillarmonic/mcpinstall/platform"
+	"github.com/phillarmonic/mcpinstall/platform/opencode"
 )
 
 const (
@@ -147,8 +148,10 @@ func devinPath(target platform.Target) (string, error) {
 }
 
 func grokPath(target platform.Target) (string, error) {
-	if target.Scope != platform.ScopeGlobal {
-		return "", errGlobalOnly
+	if target.Scope == platform.ScopeProject {
+		// The terminal UI loads repo-local servers from .grok/config.toml;
+		// GROK_HOME relocates the user-level config only.
+		return target.Rel(".grok", "config.toml"), nil
 	}
 	return envPath("GROK_HOME", filepath.Join(target.Root, ".grok"), "config.toml"), nil
 }
@@ -244,27 +247,12 @@ func swivalRoot(start string) string {
 	}
 }
 
-// opencode2Path follows OpenCode's own filename probe, the same one the V1
-// adapter uses, because V2 reads the same configuration file.
+// opencode2Path resolves the OpenCode V2 configuration file. OpenCode merges
+// every discovered config, with any .opencode/ file overriding a direct one and
+// opencode.jsonc overriding opencode.json in the same directory (OpenCode 2.5.1;
+// https://v2.opencode.ai/config#locations). The shared resolver picks the
+// highest-precedence existing file or the host default, and omits the
+// undocumented global config.json.
 func opencode2Path(target platform.Target) (string, error) {
-	if target.Scope == platform.ScopeGlobal {
-		return firstExisting(filepath.Join(configHome(target.Root), "opencode"), "opencode.jsonc", "opencode.json", "config.json"), nil
-	}
-	return firstExisting(target.Root,
-		"opencode.json",
-		"opencode.jsonc",
-		filepath.Join(".opencode", "opencode.json"),
-		filepath.Join(".opencode", "opencode.jsonc"),
-	), nil
-}
-
-func firstExisting(dir string, candidates ...string) string {
-	for _, name := range candidates {
-		candidate := filepath.Join(dir, name)
-		info, err := os.Stat(candidate)
-		if err == nil && !info.IsDir() {
-			return candidate
-		}
-	}
-	return filepath.Join(dir, candidates[0])
+	return opencode.ConfigPath(target)
 }

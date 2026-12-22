@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://phillarmonic.github.io/repertoire-ai/schema/repertoire.v1.json
+schema: 1
+tool: https://github.com/phillarmonic/repertoire-ai
+catalogs:
+  graphify:
+    source: https://github.com/phillarmonic/repertoire-graphify-skills.git
+skills:
+  drun:
+    catalog: phillarmonic
+    scope: global
+    targets:
+      - agents
+  graphify:
+    catalog: graphify
+    scope: global
+    targets:
+      - agents
+  zensical:
+    catalog: phillarmonic
+    scope: global
+    targets:
+      - agents
+  zensical-glossary:
+    catalog: phillarmonic
+    scope: global
+    targets:
+      - agents

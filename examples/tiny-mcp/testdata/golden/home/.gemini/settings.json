@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "tiny-mcp": {
+      "args": [],
+      "command": "tiny-mcp",
+      "timeout": 5000
+    }
+  }
+}

@@ -3,24 +3,30 @@ package install
 import "strings"
 
 // managedMarkers returns the HTML comment markers that delimit a managed
-// guidance section for the given prefix, for example "backstage" gives
-// "<!-- backstage-guidance:begin -->" and "<!-- backstage-guidance:end -->".
+// guidance section for the given prefix, for example "myserver" gives
+// "<!-- myserver-guidance:begin -->" and "<!-- myserver-guidance:end -->".
 func managedMarkers(marker string) (begin, end string) {
 	return "<!-- " + marker + "-guidance:begin -->", "<!-- " + marker + "-guidance:end -->"
 }
 
+// upsertManaged replaces the managed section or appends it on its own line.
+// When the user's text has no final newline, one is added as a separator and
+// the section is written without its own final newline. That shape tells
+// removeMarked to drop the separator, so the user's bytes come back exactly.
 func upsertManaged(existing, body []byte, beginMark, endMark string) (next []byte, changed bool) {
 	block := managedBlock(body, beginMark, endMark)
 	start, end, ok := markedSpan(existing, beginMark, endMark)
 	if !ok {
-		if len(strings.TrimSpace(string(existing))) == 0 {
+		if len(existing) == 0 {
 			return []byte(block), true
 		}
-		s := string(existing)
-		if !strings.HasSuffix(s, "\n") {
-			s += "\n"
+		if existing[len(existing)-1] != '\n' {
+			return []byte(string(existing) + "\n" + strings.TrimSuffix(block, "\n")), true
 		}
-		return []byte(s + "\n" + block), true
+		return []byte(string(existing) + block), true
+	}
+	if endsWithoutNewline(existing, end) {
+		block = strings.TrimSuffix(block, "\n")
 	}
 	updated := string(existing[:start]) + block + string(existing[end:])
 	if updated == string(existing) {
@@ -38,17 +44,20 @@ func removeMarked(existing []byte, begin, endMark string) (next []byte, found bo
 	if !ok {
 		return existing, false
 	}
-	for start > 0 && existing[start-1] == '\n' {
+	if start > 0 && existing[start-1] == '\n' && endsWithoutNewline(existing, end) {
 		start--
-		if start > 0 && existing[start-1] == '\n' {
-			break
-		}
 	}
-	out := strings.TrimSpace(string(existing[:start]) + string(existing[end:]))
+	out := string(existing[:start]) + string(existing[end:])
 	if out == "" {
 		return nil, true
 	}
-	return []byte(out + "\n"), true
+	return []byte(out), true
+}
+
+// endsWithoutNewline reports whether a section ending at end closes the file
+// without a final newline.
+func endsWithoutNewline(existing []byte, end int) bool {
+	return end == len(existing) && existing[end-1] != '\n'
 }
 
 func managedBlock(body []byte, beginMark, endMark string) string {

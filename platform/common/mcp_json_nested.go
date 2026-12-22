@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"slices"
 )
 
 // This file extends the JSON merge rules to hosts that keep their server map
@@ -28,8 +29,11 @@ func UpsertMCPServerAtPath(path, label string, keys []string, serverName string,
 	if warning != "" {
 		return false, fmt.Sprintf("preserved existing %s %s because %s", label, path, warning), nil
 	}
-	if _, exists := servers[serverName]; exists && !opts.Force {
-		return false, "", nil
+	if existing, exists := servers[serverName]; exists && !opts.Force {
+		if EqualValues(existing, server) {
+			return false, "", nil
+		}
+		return false, KeptDifferentWarning(label, path), nil
 	}
 	servers[serverName] = server
 	return WriteJSON(path, cfg, opts)
@@ -69,11 +73,11 @@ func RemoveMCPServerAtPath(path, label string, keys []string, serverName string,
 	delete(servers, serverName)
 
 	// Prune empty maps from the deepest key outward.
-	for index := len(keys) - 1; index >= 0; index-- {
+	for index, key := range slices.Backward(keys) {
 		if len(containers[index+1]) != 0 {
 			break
 		}
-		delete(containers[index], keys[index])
+		delete(containers[index], key)
 	}
 	if len(cfg) == 0 {
 		if opts.DryRun {
@@ -101,7 +105,7 @@ func ensureObjectPath(root map[string]any, keys []string) (map[string]any, strin
 		}
 		next, ok := value.(map[string]any)
 		if !ok {
-			return nil, fmt.Sprintf("%s is not a JSON object", key)
+			return nil, key + " is not a JSON object"
 		}
 		current = next
 	}
@@ -120,7 +124,7 @@ func lookupObjectPath(root map[string]any, keys []string) (map[string]any, []map
 		}
 		next, ok := value.(map[string]any)
 		if !ok {
-			return nil, containers, false, fmt.Sprintf("%s is not a JSON object", key)
+			return nil, containers, false, key + " is not a JSON object"
 		}
 		current = next
 		containers = append(containers, current)
