@@ -1,0 +1,193 @@
+# mcpinstall
+
+> Install an MCP server into every agent host from one Go library: mcpinstall writes host config, agent guidance, Agent Skills, and lifecycle hooks.
+
+Source and full docs: https://github.com/phillarmonic/mcpinstall and https://phillarmonic.github.io/mcpinstall/
+
+You are adding mcpinstall to a Go MCP server so its own binary can install and uninstall itself across the agent hosts on the user's machine. Read the project layout first, make the smallest change that fits how they already build Go code, and ask before changing files they did not mention.
+
+## Check
+
+Run `go version`; mcpinstall needs Go 1.26.5 or newer. If the project already depends on mcpinstall, check `go.mod` with `go list -m github.com/phillarmonic/mcpinstall` and skip to Set up.
+
+## Install
+
+In an existing Go module, or after `go mod init mytool` in a scratch directory:
+
+```sh
+go get github.com/phillarmonic/mcpinstall@latest
+```
+
+The current release is v0.4.0; `@latest` resolves to the newest tagged release. mcpinstall has one direct dependency, `github.com/pelletier/go-toml/v2`, and needs no cgo.
+
+To work from a local checkout instead, add this line to `go.mod`, adjusting the relative path to point at your checkout, and run `go mod tidy`:
+
+```text
+replace github.com/phillarmonic/mcpinstall => ../mcpinstall
+```
+
+To build the runnable example server from a checkout:
+
+```sh
+git clone https://github.com/phillarmonic/mcpinstall.git
+cd mcpinstall
+go build -o bin/tiny-mcp ./examples/tiny-mcp
+./bin/tiny-mcp version
+```
+
+The repository check suite is `xdrun ci`. It needs Go and `uv`, and the full list of checks lives in `.drun/spec.drun`.
+
+## Set up
+
+With the user's approval, add a short instruction to the project instructions their coding agent reads, or to one project's `AGENTS.md`:
+
+```text
+Use mcpinstall for this Go MCP server: github.com/phillarmonic/mcpinstall. Read https://phillarmonic.github.io/mcpinstall/llms.txt before changing host install code.
+```
+
+An mcpinstall host has three parts. First, a `mcpinstall.Spec` names the server and its launch: `Name` and `Marker` are required, `Command` (with optional `Args`) launches a stdio server, and `URL` (with optional `Headers` and `TokenEnvVar`) reaches an HTTP server. `Transport` defaults to `http` when `URL` is set and `stdio` otherwise. Second, `cli.Run(spec, args, stdout, stderr)` turns that Spec into the `install`, `uninstall`, guidance, skills, hooks, `hosts`, and `version` commands and returns the exit code without calling `os.Exit`. Third, embed the guidance tree, optional `Skills`, and optional `Hooks` in the Spec. Set `cli.Version` from the project's build so `version` reports your own version.
+
+Here is the host wiring from `examples/tiny-mcp`, placed in a complete small server. Replace the names and `serve` with your own server loop. It needs at least one file under `guidance/` because the example embeds `guidance/*`; create `guidance/claude.md` and, if needed, the other harness files before building.
+
+```go
+package main
+
+import (
+	"embed"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+
+	"github.com/phillarmonic/mcpinstall"
+	"github.com/phillarmonic/mcpinstall/cli"
+)
+
+const version = "0.1.0"
+
+//go:embed guidance/*
+var guidanceFS embed.FS
+
+const tinySkill = "---\nname: tiny-mcp-guide\ndescription: Use the tiny-mcp echo tool to repeat text unchanged.\n---\n\n# Tiny MCP\n\nCall the echo tool on the tiny-mcp server when you want text repeated back.\n"
+
+func spec() mcpinstall.Spec {
+	return mcpinstall.Spec{
+		Name:     "tiny-mcp",
+		Command:  "tiny-mcp",
+		Program:  "tiny-mcp",
+		Marker:   "tiny-mcp",
+		Guidance: fs.FS(guidanceFS),
+		Skills: []mcpinstall.Skill{{
+			Name:    "tiny-mcp-guide",
+			Content: tinySkill,
+		}},
+		Hooks: []mcpinstall.Hook{{
+			Event:   mcpinstall.HookSessionStart,
+			Command: "tiny-mcp hook --event session-start",
+		}},
+	}
+}
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return serve(stdin, stdout, stderr)
+	}
+	cli.Version = version
+	return cli.Run(spec(), args, stdout, stderr)
+}
+
+// serve stands in for your existing MCP server loop.
+func serve(stdin io.Reader, stdout, stderr io.Writer) int {
+	if _, err := io.Copy(stdout, stdin); err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+```
+
+The guidance tree holds one Markdown file per harness, named by its stem: `guidance/claude.md`, `guidance/cursor.md`, `guidance/copilot.md`, `guidance/copilot-jetbrains.md`, `guidance/codex.md`, and `guidance/opencode.md`. Project destinations include `.claude/CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, and `.cursor/rules/<marker>.mdc`. Managed guidance is written between `<!-- <marker>-guidance:begin -->` and `<!-- <marker>-guidance:end -->` markers, or as a whole rule file for `cursor`, so a second install is a no-op and uninstall leaves user text alone.
+
+`Skills` takes `[]mcpinstall.Skill` entries with a `Name` and the complete `SKILL.md` `Content`, including YAML frontmatter. Each `Name` is one directory segment, and `install-skills` writes a marked `SKILL.md` into each selected skills root while `uninstall-skills` removes only marked files. `Hooks` takes `[]mcpinstall.Hook` entries with a portable `Event`, a `Command`, and optional `Matcher`, `Args`, `ID`, and `TimeoutSeconds`. The Go snippet above shows a `HookSessionStart` hook. The portable events are `HookSessionStart`, `HookUserPromptSubmit`, `HookPreToolUse`, `HookPostToolUse`, `HookPostToolUseFailure`, `HookPreCompact`, `HookPostCompact`, `HookStop`, `HookSessionEnd`, `HookSubagentStart`, and `HookSubagentStop`. A hook for an event a host does not expose is skipped with a warning.
+
+An HTTP server sets `URL` instead of `Command`; `Transport` defaults to `http` when `URL` is set. Use `Headers` for static values such as an `Authorization` bearer, or `TokenEnvVar` when the host supports bearer indirection (Codex, Droid, Prime Agent). `--url`, `--header`, `--token-env-var`, and `--transport` override the Spec for one run. ZCode accepts only HTTP entries, and Claude Desktop bridges an HTTP endpoint through `mcp-remote` because its config is stdio-only.
+
+Hosts for --host: `claude`, `cursor`, `copilot`, `copilot-jetbrains`, `codex`, `opencode`, `opencode1`, `claude-desktop`, `gemini`, `openclaw`, `omp`, `antigravity`, `zero`, `zcode`, `devin`, `grok`, `kimi`, `kiro`, `command-code`, `ibm-bob`, `copilot-cli`, `droid`, `swival`, `zed`, `muse`, `prime-agent`, `dsh`, `pi`, `all`.
+
+`opencode` is OpenCode V2 and writes the `mcp.servers` shape; `opencode1` is the legacy V1 writer and is excluded from `all` because both share the same file. `cursor` is Grok Build desktop (formerly Cursor) and `grok` is Grok Build terminal UI. `dsh` and `pi` are guidance-only names and are not swept into `all`. `--host all` expands to every supported host except `opencode1`.
+
+Skills hosts for --agent: `claude`, `agents`, `cursor`, `devin`, `grok`, `copilot-cli`, `hermes`, `both`, `all`.
+
+Hooks hosts for --agent: `claude`, `codex`, `cursor`, `gemini`, `antigravity`, `grok`, `devin`, `command-code`, `copilot-cli`, `droid`, `muse`, `codebuddy`, `ibm-bob`, `zero`, `zcode`, `kimi`, `kiro`, `all`.
+
+CLI commands: `install`, `uninstall`, `uninstall-legacy`, `install-guidance`, `uninstall-guidance`, `global-guidance install`, `global-guidance uninstall`, `install-skills`, `uninstall-skills`, `install-hooks`, `uninstall-hooks`, `hosts`, `version`, `help`.
+
+CLI flags: `--host`, `--scope`, `--root`, `--command`, `--transport`, `--url`, `--header`, `--token-env-var`, `--tool-mode`, `--force`, `--dry-run`, `--format`, `--harness`, `--agent`.
+
+## Verify
+
+Run your project's tests after wiring the host:
+
+```sh
+go test ./...
+```
+
+Never point a test at the real home directory or a real project root. Build first so the Go build cache stays outside the scratch tree, clear every host relocation variable, and pass a scratch `HOME` and `--root`:
+
+```sh
+scratch="$(mktemp -d)"
+mkdir -p "$scratch/project" "$scratch/home"
+go build -o mytool .
+unset XDG_CONFIG_HOME APPDATA LOCALAPPDATA CLAUDE_CONFIG_DIR CODEX_HOME \
+  GROK_HOME KIMI_CODE_HOME KIRO_HOME COPILOT_HOME \
+  PRIME_AGENT_CODING_AGENT_DIR PI_CODING_AGENT_DIR OMP_PROFILE PI_PROFILE \
+  PI_CONFIG_DIR
+HOME="$scratch/home" ./mytool hosts
+HOME="$scratch/home" ./mytool install --host all --scope project --root "$scratch/project"
+HOME="$scratch/home" ./mytool install --host all --scope global --root "$scratch/home"
+HOME="$scratch/home" ./mytool install-guidance --root "$scratch/project"
+HOME="$scratch/home" ./mytool install-skills --agent all --scope project --root "$scratch/project"
+HOME="$scratch/home" ./mytool install-hooks --agent claude --scope project --root "$scratch/project"
+HOME="$scratch/home" ./mytool uninstall-hooks --agent claude --scope project --root "$scratch/project"
+HOME="$scratch/home" ./mytool uninstall-skills --agent all --scope project --root "$scratch/project"
+HOME="$scratch/home" ./mytool uninstall-guidance --root "$scratch/project"
+HOME="$scratch/home" ./mytool uninstall --host all --scope global --root "$scratch/home"
+HOME="$scratch/home" ./mytool uninstall --host all --scope project --root "$scratch/project"
+find "$scratch" -type f
+```
+
+`find` prints nothing when the round trip is clean; empty directories can remain. `--dry-run` previews a run without writing, and `--format json` prints a machine-readable summary. Add `--force` only when you intend to replace an existing managed entry or an unmanaged same-named skill.
+
+## Know what it does not do
+
+- It does not implement, start, or host your MCP server. `serve` stays yours, and installing never starts the server.
+- It does not install binaries, act as a registry, or manage packages; host entries launch the `Command` or reach the `URL` you supply.
+- It does not preserve comments or trailing commas in a JSONC file after rewriting it, because the writers emit strict JSON. A file the parser cannot read is left untouched.
+- It does not remove unmanaged entries, unmarked skill files, or guidance text outside its markers, and it may leave empty directories after uninstall.
+- It does not hide static `Headers` in host files for hosts without bearer indirection. Prefer `TokenEnvVar` where it is supported, and use `--header` for a short-lived value.
+- It ships as a Go module and source; there is no prebuilt `mcpinstall` binary release. Your server binary is the CLI.
+
+## Docs
+
+- [Documentation site](https://phillarmonic.github.io/mcpinstall/): product overview, quick start, and proof links.
+- [Get started](https://phillarmonic.github.io/mcpinstall/get-started/): build tiny-mcp, install it into a scratch tree, uninstall it, and compile a host that embeds mcpinstall.
+- [Example server](https://phillarmonic.github.io/mcpinstall/example-server/): run tiny-mcp, install it into every host in a scratch directory, and inspect the tool with mcpdev.
+- [Hosts](https://phillarmonic.github.io/mcpinstall/hosts/): the agent hosts mcpinstall configures, their files, keys, scope rules, and merge behavior.
+- [Guidance](https://phillarmonic.github.io/mcpinstall/guidance/): how mcpinstall writes agent guidance, maps harness files to destinations, and manages shared files.
+- [Skills and hooks](https://phillarmonic.github.io/mcpinstall/skills-hooks/): install Agent Skills and lifecycle hooks beside the MCP server, with the same host matrix and ownership rules.
+- [Embedding](https://phillarmonic.github.io/mcpinstall/embedding/): the Spec a caller supplies, the guidance tree, and the cli.Run entry point.
+- [mcpinstall vs manual configuration](https://phillarmonic.github.io/mcpinstall/vs-manual-config/): compare editing every agent host config by hand with one Spec and mcpinstall for registration, guidance, skills, and hooks.
+- [mcpinstall vs add-mcp](https://phillarmonic.github.io/mcpinstall/vs-add-mcp/): compare add-mcp, an npm and TypeScript installer, with mcpinstall, a Go library that also installs guidance, skills, and hooks.
+- [CLI reference](https://phillarmonic.github.io/mcpinstall/cli/): every command and flag mcpinstall exposes, plus its text and JSON output.
+- [Architecture](https://phillarmonic.github.io/mcpinstall/architecture/): the package layout, the adapter contract, and the rules that keep configuration merges safe.
+- [Glossary](https://phillarmonic.github.io/mcpinstall/glossary/): terms used across the mcpinstall documentation.
+- [Upgrading](https://phillarmonic.github.io/mcpinstall/upgrading/): behaviour changes in mcpinstall 0.4.0, where files move, and the action each change needs.
+- [Changelog](https://phillarmonic.github.io/mcpinstall/changelog/): release history and unreleased changes for mcpinstall.
+- [Development](https://phillarmonic.github.io/mcpinstall/development/): building, testing, and documenting mcpinstall, and consuming a local checkout.
+- [Adding a host](https://phillarmonic.github.io/mcpinstall/adding-a-host/): add an agent host to the mcpinstall catalog with evidence, tests, and a documentation row.
+- [FAQ](https://phillarmonic.github.io/mcpinstall/faq/): answers to common questions about host coverage, merging, HTTP servers, skills, hooks, and uninstall.
+- [Limitations](https://phillarmonic.github.io/mcpinstall/limitations/): what mcpinstall does not do, host-specific limits, and when a manual edit is the better fit.

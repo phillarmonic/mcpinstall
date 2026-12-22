@@ -303,7 +303,7 @@ func TestStatusReportsTheOpenCodeServerTable(t *testing.T) {
 	if !status.Capabilities.MCP || status.Capabilities.Format != "json" || status.Capabilities.ServersKey != "mcp" {
 		t.Errorf("unexpected capabilities: %#v", status.Capabilities)
 	}
-	if (Adapter{}).Name() != "opencode" {
+	if (Adapter{}).Name() != "opencode1" {
 		t.Errorf("unexpected name: %s", (Adapter{}).Name())
 	}
 }

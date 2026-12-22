@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/phillarmonic/mcpinstall/platform"
@@ -46,14 +47,14 @@ type Options struct {
 
 // Descriptor describes one host's Agent Skills directory.
 type Descriptor struct {
+	// Path resolves the skills directory for a target.
+	Path func(platform.Target) (string, error)
 	// Agent is the selector written by the user.
 	Agent string
 	// Label names the host in listings.
 	Label string
 	// Scopes are the scopes this host supports.
 	Scopes []platform.Scope
-	// Path resolves the skills directory for a target.
-	Path func(platform.Target) (string, error)
 }
 
 var descriptors = []Descriptor{
@@ -70,6 +71,12 @@ var descriptors = []Descriptor{
 		Path:   agentsPath,
 	},
 	{
+		Agent:  "cursor",
+		Label:  "Grok Build desktop (formerly Cursor) skills",
+		Scopes: []platform.Scope{platform.ScopeProject, platform.ScopeGlobal},
+		Path:   cursorPath,
+	},
+	{
 		Agent:  "devin",
 		Label:  "Devin skills",
 		Scopes: []platform.Scope{platform.ScopeProject, platform.ScopeGlobal},
@@ -77,7 +84,7 @@ var descriptors = []Descriptor{
 	},
 	{
 		Agent:  "grok",
-		Label:  "Grok skills",
+		Label:  "Grok Build terminal UI skills",
 		Scopes: []platform.Scope{platform.ScopeProject, platform.ScopeGlobal},
 		Path:   grokPath,
 	},
@@ -104,6 +111,9 @@ var aliases = map[string]string{
 	"devin-cli":          "devin",
 	"grok-build":         "grok",
 	"grok-cli":           "grok",
+	"grok-tui":           "grok",
+	"grok-desktop":       "cursor",
+	"grok-build-desktop": "cursor",
 	"copilot":            "copilot-cli",
 	"github-copilot":     "copilot-cli",
 	"github-copilot-cli": "copilot-cli",
@@ -155,7 +165,7 @@ func ResolveList(value string) ([]string, error) {
 	}
 
 	var selected []string
-	for _, part := range strings.Split(value, ",") {
+	for part := range strings.SplitSeq(value, ",") {
 		part = normalize(part)
 		if part == "" {
 			continue
@@ -181,12 +191,7 @@ func ResolveList(value string) ([]string, error) {
 
 // SupportsScope reports whether a descriptor writes configuration for scope.
 func (d Descriptor) SupportsScope(scope platform.Scope) bool {
-	for _, candidate := range d.Scopes {
-		if candidate == scope {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(d.Scopes, scope)
 }
 
 // Validate checks a skill list before an install touches any file.
@@ -228,7 +233,7 @@ func validate(list []Skill, opts Options, requireContent bool) error {
 // the paths that changed; a skill already holding the same managed content is
 // left untouched and omitted from the result.
 func InstallOne(target platform.Target, agent string, list []Skill, opts Options) (paths []string, warnings []string, err error) {
-	if err := Validate(list, opts); err != nil {
+	if err = Validate(list, opts); err != nil {
 		return nil, nil, err
 	}
 	descriptor, ok := Lookup(agent)
@@ -254,6 +259,7 @@ func InstallOne(target platform.Target, agent string, list []Skill, opts Options
 	marker := markerLine(opts.Marker)
 	for _, skill := range list {
 		path := filepath.Join(root, skill.Name, "SKILL.md")
+		// #nosec G304 -- path is a SKILL.md under the resolved skills root.
 		existing, readErr := os.ReadFile(path)
 		if readErr == nil && !opts.Force && !strings.Contains(string(existing), marker) {
 			return nil, nil, fmt.Errorf("refusing to overwrite unmanaged skill %s; pass --force to replace it", path)
@@ -283,7 +289,7 @@ func InstallOne(target platform.Target, agent string, list []Skill, opts Options
 // file that does not carry the marker. Empty skill and skills directories are
 // pruned as they are emptied.
 func RemoveOne(target platform.Target, agent string, list []Skill, opts Options) (paths []string, warnings []string, err error) {
-	if err := ValidateForRemove(list, opts); err != nil {
+	if err = ValidateForRemove(list, opts); err != nil {
 		return nil, nil, err
 	}
 	descriptor, ok := Lookup(agent)
@@ -302,6 +308,7 @@ func RemoveOne(target platform.Target, agent string, list []Skill, opts Options)
 	for _, skill := range list {
 		dir := filepath.Join(root, skill.Name)
 		path := filepath.Join(dir, "SKILL.md")
+		// #nosec G304 -- path is a SKILL.md under the resolved skills root.
 		existing, readErr := os.ReadFile(path)
 		if readErr != nil {
 			if os.IsNotExist(readErr) {
@@ -310,7 +317,7 @@ func RemoveOne(target platform.Target, agent string, list []Skill, opts Options)
 			return paths, warnings, readErr
 		}
 		if !strings.Contains(string(existing), marker) {
-			warnings = append(warnings, fmt.Sprintf("preserved unmanaged skill %s", path))
+			warnings = append(warnings, "preserved unmanaged skill "+path)
 			continue
 		}
 		removed, removeErr := common.RemoveFile(path, common.Options{DryRun: opts.DryRun})
@@ -417,6 +424,13 @@ func claudePath(target platform.Target) (string, error) {
 
 func agentsPath(target platform.Target) (string, error) {
 	return target.Rel(".agents", "skills"), nil
+}
+
+// cursorPath returns the Grok Build desktop (formerly Cursor) skills root.
+// The desktop app reads .cursor/skills in a project and ~/.cursor/skills
+// globally, keeping the historical .cursor directory.
+func cursorPath(target platform.Target) (string, error) {
+	return target.Rel(".cursor", "skills"), nil
 }
 
 func devinPath(target platform.Target) (string, error) {

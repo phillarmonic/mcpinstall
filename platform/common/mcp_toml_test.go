@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
@@ -94,17 +95,25 @@ func TestUpsertTOMLPreservesMalformedFile(t *testing.T) {
 
 func TestUpsertTOMLLeavesExistingEntryAlone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	original := "[mcp_servers.test-server]\ncommand = \"/custom/path\"\n"
+	original := "[mcp_servers.test-server]\ncommand = \"/custom/path\"\n[mcp_servers.test-server.http_headers]\nAuthorization = \"Bearer secret-token\"\n"
 	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	changed, warning, err := UpsertTOMLMCPServer(path, "test settings", "mcp_servers", testServerName, testManagedServer(), Options{})
-	if err != nil || warning != "" {
-		t.Fatalf("upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	if err != nil {
+		t.Fatalf("upsert: %v", err)
 	}
 	if changed {
 		t.Fatal("a user-customised entry must not be rewritten without force")
+	}
+	if !IsKeptDifferentWarning(warning) || !strings.Contains(warning, "--force") {
+		t.Fatalf("warning = %q, want a differing-entry outcome naming --force", warning)
+	}
+	for _, secret := range []string{"secret-token", "Bearer", "/custom/path"} {
+		if strings.Contains(warning, secret) {
+			t.Fatalf("warning leaked existing entry content %q: %q", secret, warning)
+		}
 	}
 }
 
@@ -124,6 +133,38 @@ func TestUpsertTOMLForceReplacesEntry(t *testing.T) {
 	entry := servers[testServerName].(map[string]any)
 	if entry["command"] != testCommand {
 		t.Fatalf("entry was not replaced: %#v", entry)
+	}
+}
+
+func TestUpsertTOMLDryRunReportsDifferentEntryWithoutChangingIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	original := "[mcp_servers.test-server]\ncommand = \"/custom/path\"\n"
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, warning, err := UpsertTOMLMCPServer(path, "test settings", "mcp_servers", testServerName, testManagedServer(), Options{DryRun: true})
+	if err != nil || changed || !IsKeptDifferentWarning(warning) {
+		t.Fatalf("dry-run differing upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	changed, warning, err = UpsertTOMLMCPServer(path, "test settings", "mcp_servers", testServerName, testManagedServer(), Options{DryRun: true, Force: true})
+	if err != nil || !changed || warning != "" {
+		t.Fatalf("dry-run forced upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != original {
+		t.Fatalf("dry run changed file: %q, %v", got, err)
+	}
+}
+
+func TestUpsertTOMLDryRunWritesNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	changed, warning, err := UpsertTOMLMCPServer(path, "test settings", "mcp_servers", testServerName, testManagedServer(), Options{DryRun: true})
+	if err != nil || warning != "" || !changed {
+		t.Fatalf("dry-run upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("dry run wrote %s", path)
 	}
 }
 

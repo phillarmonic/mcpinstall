@@ -11,42 +11,50 @@ import (
 
 const settingsLabel = "OpenCode MCP settings"
 
-// serversKey is the server table OpenCode reads. It has only ever used "mcp",
-// so the strict writers are used: an unrelated "mcpServers" object is left as
-// the user wrote it rather than being renamed onto a live key.
+// serversKey is the server table OpenCode V1 reads directly under mcp. V2 uses
+// mcp.servers; keeping that key strict leaves an unrelated mcpServers object
+// untouched.
 const serversKey = "mcp"
 
-// projectCandidates and globalCandidates list the configuration filenames
-// OpenCode probes, in the order its own resolver checks them. It stops at the
-// first candidate that exists and reads only that file, so the managed entry
-// has to land in that file — writing any other name would update a
-// configuration the host never loads.
-//
-// The orders differ by scope because OpenCode's own defaults do: a project
-// favors opencode.json, the user-level directory favors opencode.jsonc.
-var (
-	projectCandidates = []string{
-		"opencode.json",
-		"opencode.jsonc",
-		filepath.Join(".opencode", "opencode.json"),
-		filepath.Join(".opencode", "opencode.jsonc"),
-	}
-	globalCandidates = []string{"opencode.jsonc", "opencode.json", "config.json"}
+const (
+	defaultProjectConfig = "opencode.json"
+	defaultGlobalConfig  = "opencode.jsonc"
 )
 
-// mcpPath returns the OpenCode file holding MCP servers for the target scope.
-// Both scopes have a configuration file, so neither is refused.
-func mcpPath(target platform.Target) (string, error) {
-	if target.Scope == platform.ScopeGlobal {
-		return firstExisting(configDir(target.Root), globalCandidates)
+// projectCandidates and globalCandidates are ordered from highest to lowest
+// precedence. OpenCode 2 merges every discovered configuration rather than
+// reading only the first file: any .opencode/opencode.json(c) overrides a
+// direct opencode.json(c), and opencode.jsonc overrides opencode.json in the
+// same directory (observed with OpenCode 2.5.1 and documented at
+// https://v2.opencode.ai/config#locations). Writing to the highest-precedence
+// existing file keeps a lower-precedence file from overriding the managed entry.
+//
+// The V2 locations page lists only opencode.json(c) under the global directory,
+// so config.json is not a V2 candidate.
+var (
+	projectCandidates = []string{
+		filepath.Join(".opencode", "opencode.jsonc"),
+		filepath.Join(".opencode", "opencode.json"),
+		"opencode.jsonc",
+		"opencode.json",
 	}
-	return firstExisting(target.Root, projectCandidates)
+	globalCandidates = []string{"opencode.jsonc", "opencode.json"}
+)
+
+// ConfigPath returns the OpenCode file holding MCP servers for the target scope.
+// OpenCode V1 and V2 share these locations. Both scopes have a configuration
+// file, so neither is refused.
+func ConfigPath(target platform.Target) (string, error) {
+	if target.Scope == platform.ScopeGlobal {
+		return highestPrecedence(configDir(target.Root), globalCandidates, defaultGlobalConfig)
+	}
+	return highestPrecedence(target.Root, projectCandidates, defaultProjectConfig)
 }
 
-// firstExisting returns the first candidate under dir that exists as a file, or
-// the host's own default — the first candidate — when none does, which is what
-// OpenCode's resolver returns for a configuration it has yet to create.
-func firstExisting(dir string, candidates []string) (string, error) {
+// highestPrecedence returns the first existing file candidate, or the host's
+// default filename when none exists. A directory where a file is expected is
+// skipped because OpenCode cannot load it as configuration.
+func highestPrecedence(dir string, candidates []string, fallback string) (string, error) {
 	for _, name := range candidates {
 		candidate := filepath.Join(dir, name)
 		info, err := os.Stat(candidate)
@@ -54,13 +62,11 @@ func firstExisting(dir string, candidates []string) (string, error) {
 		case err == nil && !info.IsDir():
 			return candidate, nil
 		case err == nil:
-			// A directory where a file is expected is not a configuration
-			// OpenCode can load; keep looking.
 		case !errors.Is(err, os.ErrNotExist):
 			return "", err
 		}
 	}
-	return filepath.Join(dir, candidates[0]), nil
+	return filepath.Join(dir, fallback), nil
 }
 
 // configDir returns the directory OpenCode keeps its user-level configuration
@@ -78,9 +84,10 @@ func configDirFor(home string, lookupEnv func(string) string) string {
 	return filepath.Join(home, ".config", "opencode")
 }
 
-// serverEntry builds the MCP entry OpenCode expects. Its shape differs from
-// every other JSON host: the command and its arguments share one array, and
-// "type" is required so OpenCode can tell a local server from a remote one.
+// serverEntry builds the V1 MCP entry OpenCode expects. Its shape differs from
+// every other JSON host: the command and its arguments share one array, "type"
+// distinguishes local from remote, and V1 carries enabled: true. V2 migration
+// uses this exact shape to recognize an entry written by an earlier version.
 func serverEntry(opts common.Options) map[string]any {
 	if common.IsHTTP(opts) {
 		entry := common.AddType(common.ManagedHTTP(opts, "url"), "remote")
@@ -99,7 +106,7 @@ func serverEntry(opts common.Options) map[string]any {
 	}
 }
 
-// upsertMCP merges the managed entry into the OpenCode configuration.
+// upsertMCP merges the managed V1 entry into the OpenCode configuration.
 func upsertMCP(path string, opts common.Options) (bool, string, error) {
 	return common.UpsertMCPServerInKeyOnly(
 		path,
@@ -109,8 +116,4 @@ func upsertMCP(path string, opts common.Options) (bool, string, error) {
 		serverEntry(opts),
 		opts,
 	)
-}
-
-func removeMCP(path string, opts common.Options) (bool, string, error) {
-	return common.RemoveMCPServerInKeyOnly(path, settingsLabel, serversKey, common.EntryName(opts), opts)
 }

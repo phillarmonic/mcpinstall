@@ -12,6 +12,7 @@ package hooks
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/phillarmonic/mcpinstall/platform"
@@ -60,8 +61,8 @@ type Hook struct {
 	Event          Event
 	Matcher        string
 	Command        string
-	Args           []string
 	ID             string
+	Args           []string
 	TimeoutSeconds int
 }
 
@@ -99,40 +100,35 @@ const (
 
 // Descriptor describes one host's hook configuration.
 type Descriptor struct {
-	Agent  string
-	Label  string
-	Scopes []platform.Scope
 	// Path resolves the configuration file. The marker is used by hosts that
 	// own a file per tool, such as Grok and Copilot CLI.
 	Path func(platform.Target, string) (string, error)
-	// Shape selects the writer.
-	Shape Shape
 	// Events maps portable events onto the host's event names. An absent
 	// mapping means the host has no equivalent and the hook is skipped.
 	Events map[Event]string
+	// ToolEvents marks the events that use the nested shape in
+	// AntigravityJSON.
+	ToolEvents map[Event]bool
+	Agent      string
+	Label      string
+	Scopes     []platform.Scope
+	// Shape selects the writer.
+	Shape Shape
+	// Version is written at the top level when non-zero and absent.
+	Version int
 	// RootWrapper is true when the event map lives under a "hooks" key.
 	RootWrapper bool
 	// NoMatcher omits the matcher field for hosts whose schema rejects it.
 	NoMatcher bool
-	// Version is written at the top level when non-zero and absent.
-	Version int
 	// AddSchemaVersion writes schema_version 1 when it is absent.
 	AddSchemaVersion bool
-	// ToolEvents marks the events that use the nested shape in
-	// AntigravityJSON.
-	ToolEvents map[Event]bool
 	// DeleteWhenEmpty removes the file once the last managed hook is gone.
 	DeleteWhenEmpty bool
 }
 
 // SupportsScope reports whether this descriptor writes the requested scope.
 func (d Descriptor) SupportsScope(scope platform.Scope) bool {
-	for _, candidate := range d.Scopes {
-		if candidate == scope {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(d.Scopes, scope)
 }
 
 // Adapters returns the supported descriptors keyed by canonical agent name.
@@ -174,7 +170,7 @@ func ResolveList(value string) ([]string, error) {
 	}
 
 	var selected []string
-	for _, part := range strings.Split(value, ",") {
+	for part := range strings.SplitSeq(value, ",") {
 		part = normalize(part)
 		if part == "" {
 			continue
@@ -261,7 +257,7 @@ func ValidateMarker(marker string) error {
 
 // InstallOne writes the managed hooks for one host.
 func InstallOne(target platform.Target, agent string, list []Hook, opts Options) (paths []string, warnings []string, err error) {
-	if err := Validate(list, opts); err != nil {
+	if err = Validate(list, opts); err != nil {
 		return nil, nil, err
 	}
 	opts.Marker = strings.TrimSpace(opts.Marker)
@@ -289,7 +285,7 @@ func InstallOne(target platform.Target, agent string, list []Hook, opts Options)
 
 // RemoveOne deletes the managed hooks for one host.
 func RemoveOne(target platform.Target, agent string, list []Hook, opts Options) (paths []string, warnings []string, err error) {
-	if err := ValidateForRemove(list, opts); err != nil {
+	if err = ValidateForRemove(list, opts); err != nil {
 		return nil, nil, err
 	}
 	opts.Marker = strings.TrimSpace(opts.Marker)

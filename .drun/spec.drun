@@ -1,0 +1,100 @@
+# drun (do-run) CLI is a fast, semantic task runner with
+# its own powerful automation language. Effortless tasks, serious speed.
+# Learn more at https://github.com/phillarmonic/drun
+
+version: 2.0
+
+project "mcpinstall" version "0.4.0":
+  requires tools:
+    go
+    uv
+    golangci-lint
+    gosec
+    govulncheck
+
+  scm:
+    git:
+      github:
+        mcpinstall:
+          default: https
+          https: "https://github.com/phillarmonic/mcpinstall.git"
+          ssh: "git@github.com:phillarmonic/mcpinstall.git"
+          cli:
+            repository: "phillarmonic/mcpinstall"
+            host: "github.com"
+
+task "default" means "Show available project automation":
+  info "Available tasks: {available tasks(', ')}"
+
+task "format" means "Format Go source files":
+  run "gofmt -w ."
+
+task "vet" means "Run Go static analysis":
+  run "go vet ./..."
+
+task "lint" means "Check formatting and lint Go source":
+  run "test -z \"$(gofmt -l .)\""
+  run "golangci-lint run ./..."
+
+task "test" means "Run the Go test suite":
+  run "go test ./..."
+
+task "sec" means "Run source security checks":
+  run "gosec -severity high -confidence medium ./..."
+
+task "vuln" means "Check dependencies for known vulnerabilities":
+  run "govulncheck ./..."
+
+task "build" means "Build all packages":
+  run "go build ./..."
+
+task "docs" means "Serve documentation with live reload":
+  run "uv run zensical serve" attached
+
+task "docs:build" means "Build the documentation site strictly":
+  run "uv run zensical build --clean --strict"
+
+task "graph" means "Refresh the project knowledge graph":
+  requires tools:
+    graphify
+  run "graphify update ."
+
+task "ci" mode "ci" means "Run all required project checks":
+  step "Dependency vulnerability checks"
+  call task "vuln"
+  step "Go static analysis"
+  call task "vet"
+  step "Formatting and lint"
+  call task "lint"
+  step "Unit tests"
+  call task "test"
+  step "Build"
+  call task "build"
+  step "Source security checks"
+  call task "sec"
+  step "Documentation build"
+  call task "docs:build"
+  success "All local verification tasks completed successfully."
+
+task "prepare-release" means "Prepare and verify a developer-selected release version":
+  requires $version as string matching semver_optional_v
+  set $release_version to "{$version without prefix 'v'}"
+  confirm "Prepare release v{$release_version}?" defaults to "yes"
+  step "Preflight. Proposed version: v{$release_version}"
+  git ensure $release_version is newer than latest version from mcpinstall
+  step "Running the quality gate on the release commit"
+  call task ci
+  step "Promoting the changelog and aligning every version site"
+  promote changelog "CHANGELOG.md" to version "{$release_version}"
+  update project version to "{$release_version}"
+  update match "version = \x22(?P<value>[^\x22]+)\x22" in "pyproject.toml" to "{$release_version}" or fail
+  # The lock's project entry is bumped in place: `uv lock` can rewrite
+  # unrelated platform wheels, which is churn a release commit should not carry.
+  update match "name = \x22mcpinstall-docs\x22\nversion = \x22(?P<value>[^\x22]+)\x22" in "uv.lock" to "{$release_version}" or fail
+  success "Release {$release_version} is prepared. Review, commit, then tag the commit to publish."
+
+task "release-notes" means "Write the GitHub release body from the promoted changelog section":
+  requires $version as string matching semver_optional_v
+  set $release_version to "{$version without prefix 'v'}"
+  run "uv run --no-project python scripts/release_notes.py --version {$release_version} --out build/release-notes.md"
+  success "Release notes for {$release_version} written to build/release-notes.md"

@@ -1,0 +1,5 @@
+[mcp_servers]
+[mcp_servers.tiny-mcp]
+args = []
+command = 'tiny-mcp'
+default_tools_approval_mode = 'approve'

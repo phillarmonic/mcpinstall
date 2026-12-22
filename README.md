@@ -1,146 +1,199 @@
-# mcpinstall
+<div align="center">
+  <img src="docs/assets/phillarmonic-symbol.png" alt="mcpinstall" width="120">
+  <h1>mcpinstall</h1>
+  <p><strong>Give your MCP server an install command for every coding agent.</strong></p>
+  <p>mcpinstall is a Go library and CLI that writes <a href="docs/hosts.md">host configuration</a>, <a href="docs/guidance.md">agent guidance</a>, <a href="docs/skills-hooks.md">Agent Skills, and lifecycle hooks</a> from one <a href="spec.go">Spec</a>.</p>
+  <p>
+    <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26.5-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.26.5"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
+    <a href=".github/workflows/ci.yml"><img src="https://github.com/phillarmonic/mcpinstall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  </p>
+</div>
 
-Register a stdio or HTTP MCP server with the configuration files of the agent
-hosts that support one, install Agent Skills and lifecycle hooks, and write the
-matching agent guidance.
+Every coding agent keeps MCP servers in its own file. Claude Code reads `.mcp.json`, Codex reads TOML under `[mcp_servers]`, and the other hosts in the [catalog](docs/hosts.md) each have their own path, scope, and entry shape. [Hand-writing a merger for every host](docs/vs-manual-config.md) means parsing JSON, JSONC, and TOML, preserving settings you did not write, and repeating the work for guidance, skills, and hooks.
 
-`mcpinstall` implements the parts every MCP project otherwise rewrites: the
-per-host config adapters, safe JSON/JSONC/TOML merging, managed guidance
-sections, the skills and hooks installers, and the CLI. A caller supplies a
-`Spec` naming the server and pointing at its embedded guidance.
+Here is a captured run of [`examples/tiny-mcp`](examples/tiny-mcp/main.go) from the repository root. The `--root ./demo` flag keeps every write inside that directory:
 
-## Supported hosts
+```sh
+$ mkdir demo
+$ go run ./examples/tiny-mcp version
+0.1.0
+$ go run ./examples/tiny-mcp install --host claude,codex,grok --scope project --root ./demo
+project scope: ./demo
 
-The catalog covers the host matrix ported from
-[ai-memory](https://github.com/akitaonrails/ai-memory), including Claude Code,
-Cursor, Copilot in VS Code and JetBrains, Codex, OpenCode V1/V2, Claude Desktop,
-Gemini CLI, OpenClaw, OMP, Antigravity, Zero, ZCode, Devin, Grok, Kimi, Kiro,
-Command Code, IBM Bob, Copilot CLI, Droid, Swival, Zed, Muse, and Prime Agent.
+claude: wrote .mcp.json
+codex: wrote .codex/config.toml
+grok: wrote .grok/config.toml
 
-- **Project and global:** Claude Code, Cursor, Copilot in VS Code, Codex,
-  OpenCode V1, and OpenCode V2.
-- **Global only:** Claude Desktop, Gemini, OpenClaw, OMP, Antigravity, Zero,
-  ZCode, Devin, Grok, Kimi, Kiro, Command Code, IBM Bob, Copilot CLI, Droid,
-  Zed, Muse, Prime Agent, and Copilot for JetBrains.
-- **Project only:** Swival.
-- **Guidance only:** DeepSeek Harness and Pi, which have no fixed MCP file.
+3 configured
+$ go run ./examples/tiny-mcp uninstall --host claude,codex,grok --scope project --root ./demo
+project scope: ./demo
 
-Transport support varies by host: most accept both a stdio command and an HTTP
-URL, while ZCode is HTTP-only and Claude Desktop bridges HTTP through
-`mcp-remote`. See [Hosts](docs/docs/hosts.md) for every path, server key, entry
-shape, scope rule, and caveat.
+claude: removed .mcp.json
+codex: removed .codex/config.toml
+grok: removed .grok/config.toml
 
-Agent Skills install into the Claude Code, shared `.agents`, Devin, Grok,
-Copilot CLI, and Hermes skill roots. Lifecycle hooks cover the hosts with a
-native hook configuration: Claude Code, Codex, Cursor, Gemini, Antigravity,
-Grok, Devin, Command Code, Copilot CLI, Droid, Muse, CodeBuddy, IBM Bob, Zero,
-ZCode, Kimi, and Kiro. See
-[Skills and hooks](docs/docs/skills-hooks.md) for the roots, config shapes, and
-portable event matrix.
+3 removed
+```
 
-## Usage
+## Why mcpinstall
+
+- **One Spec drives every install surface.** [`Spec`](spec.go) names the server and launch command, and [`cli.Run`](cli/cli.go) turns it into `install`, `uninstall`, guidance, skills, hooks, and `hosts` commands that return an exit code.
+- **Merges preserve files you already edited.** The writers in [`platform/common`](platform/common/mcp_json.go) keep unrelated settings, refuse unparseable files, write atomically, and leave a differing entry until `--force`. [Merge and safety rules](docs/hosts.md#merge-and-safety-rules) list the contract, and [`mcp_json_test.go`](platform/common/mcp_json_test.go) and [`mcp_toml_test.go`](platform/common/mcp_toml_test.go) pin it.
+- **The host matrix is data.** Each host is one descriptor in [`platform/hosts/descriptors.go`](platform/hosts/descriptors.go), resolved through [`platform/catalog/catalog.go`](platform/catalog/catalog.go) and documented in [Hosts](docs/hosts.md). [Adding a host](docs/adding-a-host.md) walks through the path, entry, test, and doc changes.
+- **Skills and hooks remove only what they own.** `install-skills` writes marked `SKILL.md` files to the roots in [Skills and hooks](docs/skills-hooks.md), and `install-hooks` maps portable events while keeping other tools' entries. [`install/extensions_test.go`](install/extensions_test.go) covers the install and removal round trips.
+- **A runnable example proves the loop.** [`examples/tiny-mcp`](examples/tiny-mcp/main.go) uses only the standard library and public packages, serves one `echo` tool over stdio, and hands every other argument to `cli.Run`. Its [tests](examples/tiny-mcp/main_test.go) check golden host files, embedded guidance, skill and hook round trips, and an empty scratch tree after uninstall; [Example server](docs/example-server.md) documents the `mcpdev` proof.
+
+## Before and after
+
+Today a user pastes an entry into each host's file. Claude Code takes JSON in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tiny-mcp": {
+      "command": "tiny-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+Codex takes TOML in `.codex/config.toml`:
+
+```toml
+[mcp_servers.tiny-mcp]
+command = "tiny-mcp"
+args = []
+```
+
+The same server also has to be added to `.cursor/mcp.json`, `.grok/config.toml`, `opencode.json`, and the rest of the files in [Hosts](docs/hosts.md). With mcpinstall inside your server binary, one command writes every matching host file, and `--scope global` covers the user-level hosts:
+
+```sh
+tiny-mcp install --host all --scope project
+```
+
+[Get started](docs/get-started.md#install-into-a-scratch-project) shows the same run against a scratch root, and [Uninstall and check the tree](docs/get-started.md#uninstall-and-check-the-tree) removes it again.
+
+## Quick start
+
+The quick start is the wiring from [`examples/tiny-mcp/main.go`](examples/tiny-mcp/main.go): one embedded `guidance/` tree, the server name and launch command in a `Spec`, and `cli.Run` as the command surface. The full file also defines `tinySkill` and `run` and its imports; [Embedding](docs/embedding.md#a-complete-host) shows a complete stand-alone program.
 
 ```go
-package main
-
-import (
-	"embed"
-	"io/fs"
-	"os"
-
-	"github.com/phillarmonic/mcpinstall"
-	"github.com/phillarmonic/mcpinstall/cli"
-)
-
 //go:embed guidance/*
 var guidanceFS embed.FS
 
 func spec() mcpinstall.Spec {
 	return mcpinstall.Spec{
-		Name:     "mytool",
-		Command:  "mytool-mcp",
-		Program:  "mytool",
-		Marker:   "mytool",
+		Name:     "tiny-mcp",
+		Command:  "tiny-mcp",
+		Program:  "tiny-mcp",
+		Marker:   "tiny-mcp",
 		Guidance: fs.FS(guidanceFS),
+		Skills: []mcpinstall.Skill{{
+			Name:    "tiny-mcp-guide",
+			Content: tinySkill,
+		}},
+		Hooks: []mcpinstall.Hook{{
+			Event:   mcpinstall.HookSessionStart,
+			Command: "tiny-mcp hook --event session-start",
+		}},
 	}
 }
 
 func main() {
-	os.Exit(cli.Run(spec(), os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 ```
 
-A spec whose tools work better on the provider's native tool list sets
-`ToolMode: "native"`. OpenCode V2 and Copilot CLI distinguish the two surfaces
-today: OpenCode writes `"codemode": false` instead of grouping the tools behind
-its Code Mode executor, and Copilot CLI writes `"deferTools": "never"` so tool
-search does not defer them. Other hosts ignore the setting, and
-`--tool-mode native` overrides it per run.
+Point a coding agent at the published setup guide, [llms.txt](https://phillarmonic.github.io/mcpinstall/llms.txt), with this prompt:
 
-An HTTP server sets `URL` instead of relying on `Command`. A Spec with a URL
-infers the HTTP transport:
-
-```go
-return mcpinstall.Spec{
-	Name:    "mytool",
-	URL:     "https://mytool.example.com/mcp",
-	Headers: map[string]string{"Authorization": "Bearer " + token},
-	Program: "mytool",
-	Marker:  "mytool",
-}
+```text
+Read https://phillarmonic.github.io/mcpinstall/llms.txt and set up mcpinstall for this Go MCP server.
 ```
 
-The guidance files live under `guidance/` and are named by harness stem
-(`opencode.md`, `claude.json`, `cursor.md`, ...). Markdown files are written
-verbatim; `.md` bodies that reach a Cursor user-level rule (`.mdc`) are wrapped
-in `alwaysApply` frontmatter; JSON files carry a structured `mcp_tools.priority`
-list. Empty harness sets are allowed when only MCP registration is wanted.
+## Hosts
 
-Skills and hooks are declared on the same Spec:
+`catalog.Names()` lists 26 MCP host names: 25 that `--host all` expands to, plus the explicit legacy `opencode1` writer. The host matrix is ported from [ai-memory](https://github.com/akitaonrails/ai-memory). Scopes and formats below match the descriptors; [Hosts](docs/hosts.md) adds configuration paths, server keys, transport shapes, and per-host caveats.
 
-```go
-spec := mcpinstall.Spec{
-    Name:    "mytool",
-    Command: "mytool-mcp",
-    Program: "mytool",
-    Marker:  "mytool",
-    Skills: []mcpinstall.Skill{{
-        Name:    "release-checklist",
-        Content: "# Release checklist\n\nRun the tests.\n",
-    }},
-    Hooks: []mcpinstall.Hook{{
-        Event:   mcpinstall.HookSessionStart,
-        Command: "mytool hook --event session-start",
-    }},
-}
+| Catalog name | Host | Scopes | Format |
+| --- | --- | --- | --- |
+| `antigravity` | Antigravity CLI | global | JSON |
+| `claude` | Claude Code | project, global | JSON |
+| `claude-desktop` | Claude Desktop | global | JSON |
+| `codex` | Codex | project, global | TOML |
+| `command-code` | Command Code | global | JSON |
+| `copilot` | Copilot in VS Code | project, global | JSON |
+| `copilot-cli` | GitHub Copilot CLI | global | JSON |
+| `copilot-jetbrains` | Copilot for JetBrains | project, global | JSON |
+| `cursor` | Grok Build desktop (formerly Cursor) | project, global | JSON |
+| `devin` | Devin CLI | global | JSON |
+| `droid` | Factory Droid | global | JSON |
+| `gemini` | Gemini CLI | global | JSON |
+| `grok` | Grok Build terminal UI | project, global | TOML |
+| `ibm-bob` | IBM Bob | global | JSON |
+| `kimi` | Kimi Code | global | JSON |
+| `kiro` | Kiro CLI | global | JSON |
+| `muse` | Meta Muse Code | global | JSON |
+| `omp` | Oh My Pi / OMP | global | JSON |
+| `openclaw` | OpenClaw | global | JSON |
+| `opencode` | OpenCode V2 | project, global | JSON |
+| `opencode1` | OpenCode V1 (legacy) | project, global | JSON |
+| `prime-agent` | Prime Agent | global | JSON |
+| `swival` | Swival CLI | project | JSON |
+| `zcode` | ZCode | global | JSON |
+| `zed` | Zed | global | JSON |
+| `zero` | Zero | global | JSON |
+
+Two guidance-only names, `dsh` (DeepSeek Harness) and `pi`, are selectable but have no MCP writer and stay out of `--host all`. [Adding a host](docs/adding-a-host.md) explains how to add another one.
+
+## What's inside
+
+| Path | What it gives you |
+| --- | --- |
+| [`mcpinstall`](spec.go) | The `Spec`, `Skill`, and `Hook` types that name the server, guidance, skills, and hooks. |
+| [`cli`](cli/cli.go) | `Run` and the command surface: `install`, `uninstall`, guidance, skills, hooks, `hosts`, `version`, and `help`. |
+| [`install`](install/install.go) | Request orchestration, managed guidance markers, skills, hooks, and legacy cleanup. |
+| [`platform`](platform/adapter.go) | Adapter contracts and the shared JSON, JSONC, and TOML writers in [`platform/common`](platform/common/mcp_json.go). |
+| [`platform/catalog`](platform/catalog/catalog.go) | Host names, aliases, `--host all` expansion, and statuses. |
+| [`platform/hosts`](platform/hosts/descriptors.go) | Descriptor matrix and path and entry builders for the tabular hosts. |
+| [`platform/skills`](platform/skills/skills.go), [`platform/hooks`](platform/hooks/hooks.go) | Skill roots and portable lifecycle hook writers. |
+| [`examples/tiny-mcp`](examples/tiny-mcp/main.go) | Runnable stdio server, embedded guidance, skill, and hook, and golden tests. |
+
+[Architecture](docs/architecture.md) explains how the packages fit together.
+
+## Tested where it counts
+
+`xdrun ci` runs seven checks from [`.drun/spec.drun`](.drun/spec.drun): `govulncheck`, `go vet`, gofmt plus `golangci-lint`, `go test ./...`, `go build ./...`, `gosec`, and the strict Zensical documentation build. [CI](.github/workflows/ci.yml) runs the same gate on Ubuntu and runs `go test ./...` on Ubuntu, macOS, and Windows.
+
+[examples/tiny-mcp/main_test.go](examples/tiny-mcp/main_test.go) covers the JSON-RPC echo exchange, the CLI handoff, golden host files, embedded guidance, skill and hook round trips, and an empty scratch tree after uninstall. [llms_test.go](llms_test.go) ties the hosts, commands, flags, and Go wiring in [`docs/llms.txt`](docs/llms.txt) to the catalog, CLI help, and example code. [readme_test.go](readme_test.go) ties the host table and quick start above to `catalog.Names()` and `examples/tiny-mcp/main.go`.
+
+## Install
+
+```sh
+go get github.com/phillarmonic/mcpinstall@v0.4.0
 ```
 
-`install-skills` writes a marked `SKILL.md` per host root. `install-hooks`
-maps the portable event onto each host's vocabulary and preserves other tools'
-entries. Both remove only what they own.
+The module needs Go 1.26.5 ([go.mod](go.mod)) and has one direct dependency, `github.com/pelletier/go-toml/v2`, with no cgo. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-```bash
-mytool install-skills --agent both
-mytool install-hooks --agent all --scope global
-mytool uninstall-hooks --agent claude
-```
+## Documentation
 
-## Packages
+- [Documentation site](https://phillarmonic.github.io/mcpinstall/) hosts every guide and reference page.
+- [llms.txt](https://phillarmonic.github.io/mcpinstall/llms.txt) is the setup guide for coding agents; the [FAQ](docs/faq.md#how-do-i-hand-setup-to-a-coding-agent) carries the copyable prompt.
+- [Get started](docs/get-started.md) builds `tiny-mcp`, installs it into a scratch tree, checks the numbers, and uninstalls it.
+- [Example server](docs/example-server.md) covers `tiny-mcp`, its tool, and the `mcpdev` proof.
+- [Hosts](docs/hosts.md) lists every file, server key, scope rule, transport, and caveat.
+- [Embedding](docs/embedding.md) documents every `Spec` field and `cli.Run`.
+- [Guidance](docs/guidance.md) and [Skills and hooks](docs/skills-hooks.md) cover the optional surfaces.
+- [CLI reference](docs/cli.md), [Architecture](docs/architecture.md), [Glossary](docs/glossary.md), [Limitations](docs/limitations.md), [FAQ](docs/faq.md), and [Changelog](docs/changelog.md).
+- [mcpinstall vs manual configuration](docs/vs-manual-config.md) and [mcpinstall vs add-mcp](docs/vs-add-mcp.md) compare alternatives.
 
-- `mcpinstall`: the `Spec` type that identifies the server.
-- `mcpinstall/platform`: `Scope`, `Target`, `Adapter`, `ScopeSupport`, and the `common` writers.
-- `mcpinstall/platform/catalog`: host names, `--host all` expansion, statuses.
-- `mcpinstall/platform/<host>`: the original per-host adapters.
-- `mcpinstall/platform/hosts`: the table-driven host matrix, one descriptor per additional host.
-- `mcpinstall/platform/skills`: the Agent Skills roots and writer.
-- `mcpinstall/platform/hooks`: the lifecycle hook descriptors and config-shape writers.
-- `mcpinstall/install`: `Run`, `RunSkills`, `RunHooks`, guidance application, legacy cleanup.
-- `mcpinstall/cli`: the parameterized command-line surface.
+## Contributing
 
-## Development
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup and the `xdrun ci` gate. To add an unsupported host, follow [Adding a host](docs/adding-a-host.md) and include a documentation link or the inspected product version. Use the [host request form](.github/ISSUE_TEMPLATE/host-request.yml) or the [wrong path form](.github/ISSUE_TEMPLATE/wrong-path-report.yml) for a missing or broken host, and report vulnerabilities through [SECURITY.md](SECURITY.md).
 
-During development you can use a replace statement for testing without publishing
+## Licence
 
-```
-replace github.com/phillarmonic/mcpinstall => ../phillarmonic/mcpinstall
-```
+MIT. See [LICENSE](LICENSE).
+
+By Phillarmonic Software. If mcpinstall saves you from writing another host config merger, a star helps other Go developers find it.

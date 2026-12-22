@@ -252,8 +252,13 @@ dmypy.json
 # Cython debug symbols
 cython_debug/
 
-docs/.venv
-docs/site
-docs/.cache
+/.venv
+/site
+/.cache
 
 .aekf
+
+graphify-out
+
+# Local reports
+/docs/reports/

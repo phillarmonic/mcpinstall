@@ -1,7 +1,7 @@
 package common
 
 import (
-	"fmt"
+	"errors"
 	"strings"
 )
 
@@ -32,16 +32,16 @@ func Validate(opts Options) error {
 		return err
 	}
 	if strings.TrimSpace(opts.ServerName) == "" {
-		return fmt.Errorf("server name is required")
+		return errors.New("server name is required")
 	}
 	if IsHTTP(opts) {
 		if strings.TrimSpace(opts.URL) == "" {
-			return fmt.Errorf("http transport requires a URL")
+			return errors.New("http transport requires a URL")
 		}
 		return nil
 	}
 	if strings.TrimSpace(opts.Command) == "" {
-		return fmt.Errorf("stdio transport requires a command")
+		return errors.New("stdio transport requires a command")
 	}
 	return nil
 }

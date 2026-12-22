@@ -13,15 +13,16 @@ import (
 // Options carries the server identity and the decisions an install or
 // uninstall run makes, threaded through to every adapter and config writer.
 //
-// Fields are ordered strings and slices before the booleans to keep the
-// garbage collector's pointer scan tight.
+// Fields are ordered by pointer density (map, strings, slice, booleans) to
+// keep the garbage collector's pointer scan tight.
 type Options struct {
+	// Headers are sent with every HTTP request. A host that cannot express a
+	// literal header may use TokenEnvVar instead.
+	Headers map[string]string
 	// ServerName is the MCP server key written into every host configuration.
 	ServerName string
 	// Command is the executable hosts are told to launch for a stdio entry.
 	Command string
-	// Args are fixed arguments stored alongside the command.
-	Args []string
 	// Transport selects the entry shape: "stdio" or "http". Empty infers
 	// "http" when URL is set, otherwise "stdio".
 	Transport string
@@ -30,9 +31,6 @@ type Options struct {
 	// TokenEnvVar names an environment variable holding the bearer token for
 	// hosts that support env-var indirection instead of a literal header.
 	TokenEnvVar string
-	// Headers are sent with every HTTP request. A host that cannot express a
-	// literal header may use TokenEnvVar instead.
-	Headers map[string]string
 	// EntryName is the server key an uninstall deletes. Empty deletes
 	// ServerName. Install ignores it.
 	EntryName string
@@ -40,6 +38,8 @@ type Options struct {
 	// "code-mode" keeps the host grouping, "native" exposes each tool on the
 	// provider's native tool list. Empty uses the host default.
 	ToolMode string
+	// Args are fixed arguments stored alongside the command.
+	Args []string
 	// Force overwrites a managed entry that is already present. Without it an
 	// existing entry is left exactly as the user left it.
 	Force bool
@@ -95,7 +95,7 @@ func writeFile(path string, data []byte, opts Options) (bool, string, error) {
 		return false, "", mkErr
 	}
 
-	tmp, err := os.CreateTemp(dir, ".aekf-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".mcpinstall-*.tmp")
 	if err != nil {
 		return false, "", err
 	}

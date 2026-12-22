@@ -1,0 +1,171 @@
+# docs/llms.txt is hand-written and copied verbatim. The built-in llmstxt
+# plugin stays off because it always generates site/llms.txt and replaces that
+# file instead of preserving it.
+
+[project]
+site_url = "https://phillarmonic.github.io/mcpinstall/"
+site_name = "mcpinstall"
+site_description = "Install an MCP server into every agent host from one Go library: mcpinstall writes host config, agent guidance, Agent Skills, and lifecycle hooks."
+site_author = "Phillarmonic Software"
+
+copyright = "Copyright &copy; 2026 Phillarmonic Software"
+
+repo_url = "https://github.com/phillarmonic/mcpinstall"
+repo_name = "phillarmonic/mcpinstall"
+edit_uri = "edit/master/docs/"
+
+nav = [
+  { "Start here" = [
+    { "Home" = "index.md" },
+    { "Get started" = "get-started.md" },
+    { "Example server" = "example-server.md" },
+    { "FAQ" = "faq.md" },
+    { "Limitations" = "limitations.md" },
+  ] },
+  { "Guides" = [
+    { "Hosts" = "hosts.md" },
+    { "Guidance" = "guidance.md" },
+    { "Skills and hooks" = "skills-hooks.md" },
+    { "Embedding" = "embedding.md" },
+    { "mcpinstall vs manual configuration" = "vs-manual-config.md" },
+    { "mcpinstall vs add-mcp" = "vs-add-mcp.md" },
+  ] },
+  { "Reference" = [
+    { "CLI reference" = "cli.md" },
+    { "Architecture" = "architecture.md" },
+    { "Glossary" = "glossary.md" },
+  ] },
+  { "Project" = [
+    { "Upgrading" = "upgrading.md" },
+    { "Changelog" = "changelog.md" },
+    { "Development" = "development.md" },
+    { "Adding a host" = "adding-a-host.md" },
+  ] },
+]
+
+extra_css = [
+  "stylesheets/phillarmonic.css",
+  "stylesheets/shiki.css",
+  "assets/components/mermaid-panzoom/styles.css",
+]
+extra_javascript = [
+  "javascripts/shiki.mjs",
+  { path = "assets/components/mermaid-panzoom/index.js", type = "module" },
+]
+
+[project.theme]
+name = "material"
+variant = "modern"
+language = "en"
+custom_dir = "overrides"
+logo = "assets/phillarmonic-symbol.png"
+favicon = "assets/favicon.png"
+features = [
+  "announce.dismiss",
+  "content.action.edit",
+  "content.action.view",
+  "content.code.annotate",
+  "content.code.copy",
+  "content.code.select",
+  "content.footnote.tooltips",
+  "content.tabs.link",
+  "content.tooltips",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "search.suggest",
+  "toc.follow",
+]
+
+[project.theme.font]
+text = "Inter"
+code = "JetBrains Mono"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/phillarmonic/mcpinstall"
+
+[project.markdown_extensions.abbr]
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.def_list]
+[project.markdown_extensions.footnotes]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.markdown_extensions.pymdownx.arithmatex]
+generic = true
+[project.markdown_extensions.pymdownx.betterem]
+[project.markdown_extensions.pymdownx.caret]
+[project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.emoji]
+emoji_generator = "zensical.extensions.emoji.to_svg"
+emoji_index = "zensical.extensions.emoji.twemoji"
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+line_spans = "__span"
+pygments_lang_class = true
+[project.markdown_extensions.pymdownx.inlinehilite]
+[project.markdown_extensions.pymdownx.keys]
+[project.markdown_extensions.pymdownx.magiclink]
+[project.markdown_extensions.pymdownx.mark]
+[project.markdown_extensions.pymdownx.smartsymbols]
+
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+  { name = "bash", class = "language-bash", format = "pymdownx.superfences.fence_code_format" },
+  { name = "sh", class = "language-sh", format = "pymdownx.superfences.fence_code_format" },
+  { name = "shell", class = "language-shell", format = "pymdownx.superfences.fence_code_format" },
+  { name = "go", class = "language-go", format = "pymdownx.superfences.fence_code_format" },
+  { name = "html", class = "language-html", format = "pymdownx.superfences.fence_code_format" },
+  { name = "yaml", class = "language-yaml", format = "pymdownx.superfences.fence_code_format" },
+  { name = "yml", class = "language-yml", format = "pymdownx.superfences.fence_code_format" },
+  { name = "json", class = "language-json", format = "pymdownx.superfences.fence_code_format" },
+  { name = "toml", class = "language-toml", format = "pymdownx.superfences.fence_code_format" },
+  { name = "markdown", class = "language-markdown", format = "pymdownx.superfences.fence_code_format" },
+  { name = "text", class = "language-text", format = "pymdownx.superfences.fence_code_format" },
+]
+
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+combine_header_slug = true
+[project.markdown_extensions.pymdownx.tasklist]
+custom_checkbox = true
+[project.markdown_extensions.pymdownx.tilde]
+
+# Hover tooltips and cross-links from the curated glossary page. Every "## "
+# heading in glossary.md is a term; the first prose mention on any other page
+# gains a tooltip that links back to its definition.
+[project.markdown_extensions.zensical_glossary]
+glossary_file = "glossary.md"
+heading_level = 2
+first_only = true
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true

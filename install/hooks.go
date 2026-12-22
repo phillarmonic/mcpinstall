@@ -13,12 +13,12 @@ import (
 type HookRequest struct {
 	// Spec supplies the hooks and their ownership marker.
 	Spec mcpinstall.Spec
-	// Hosts are canonical hooks host names, already resolved from user input.
-	Hosts []string
 	// Scope selects project or global hook configuration.
 	Scope platform.Scope
 	// Root overrides the directory the scope resolves to.
 	Root string
+	// Hosts are canonical hooks host names, already resolved from user input.
+	Hosts []string
 	// DryRun reports pending changes without writing.
 	DryRun bool
 }
@@ -29,6 +29,7 @@ type HookResult struct {
 	Error    string   `json:"error,omitempty"`
 	Paths    []string `json:"paths,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
+	Skipped  bool     `json:"skipped,omitempty"`
 }
 
 // RunHooks installs or removes the Spec's lifecycle hooks for every requested
@@ -74,6 +75,7 @@ func RunHooks(req HookRequest, removing bool) ([]HookResult, error) {
 			results = append(results, HookResult{
 				Host:     host,
 				Warnings: []string{fmt.Sprintf("skipped: no %s-level hooks configuration; pass --scope %s", req.Scope, otherScope(req.Scope))},
+				Skipped:  true,
 			})
 			continue
 		}
@@ -98,7 +100,7 @@ func RunHooks(req HookRequest, removing bool) ([]HookResult, error) {
 		} else {
 			result.Paths = make([]string, 0, len(paths))
 			for _, path := range paths {
-				result.Paths = append(result.Paths, displayPath(root, path))
+				result.Paths = append(result.Paths, FormatPath(root, path))
 			}
 			result.Warnings = warnings
 		}
@@ -111,19 +113,27 @@ func RunHooks(req HookRequest, removing bool) ([]HookResult, error) {
 	return results, nil
 }
 
-// HookSummary counts the hooks hosts that changed something.
-func HookSummary(results []HookResult, removing, dryRun bool) string {
-	changed, unchanged, failed := 0, 0, 0
+// CountHookResults classifies every hooks result once into its summary group.
+func CountHookResults(results []HookResult) SummaryCounts {
+	var counts SummaryCounts
 	for _, result := range results {
 		switch {
 		case result.Error != "":
-			failed++
+			counts.Failed++
+		case result.Skipped:
+			counts.Skipped++
 		case len(result.Paths) > 0:
-			changed++
+			counts.Changed++
 		default:
-			unchanged++
+			counts.Unchanged++
 		}
 	}
+	return counts
+}
+
+// HookSummary counts the hooks hosts that changed something.
+func HookSummary(results []HookResult, removing, dryRun bool) string {
+	counts := CountHookResults(results)
 
 	verb := "configured"
 	switch {
@@ -132,12 +142,15 @@ func HookSummary(results []HookResult, removing, dryRun bool) string {
 	case removing:
 		verb = "removed"
 	}
-	parts := []string{fmt.Sprintf("%d %s", changed, verb)}
-	if unchanged > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", unchanged, UnchangedLabel(removing)))
+	parts := []string{fmt.Sprintf("%d %s", counts.Changed, verb)}
+	if counts.Unchanged > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s", counts.Unchanged, UnchangedLabel(removing)))
 	}
-	if failed > 0 {
-		parts = append(parts, fmt.Sprintf("%d failed", failed))
+	if counts.Skipped > 0 {
+		parts = append(parts, fmt.Sprintf("%d skipped", counts.Skipped))
+	}
+	if counts.Failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed", counts.Failed))
 	}
 	return strings.Join(parts, ", ")
 }

@@ -1,0 +1,64 @@
+name: Host request
+description: Ask for an agent host that mcpinstall does not support yet.
+title: "Host request: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste API keys, bearer tokens, cookies, or other credentials. Replace secrets with `<redacted>`.
+        A host is added with evidence, so include a documentation link or the exact product version you inspected.
+  - type: input
+    id: host
+    attributes:
+      label: Agent host
+      description: "Product name, and the catalog id you would expect if you have one."
+    validations:
+      required: true
+  - type: input
+    id: documentation
+    attributes:
+      label: Documentation link
+      description: "Link to the vendor documentation that shows where the host reads MCP server configuration."
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Inspected product version
+      description: "Exact product version you inspected, for example the output of --version or the version in the About window, and how you found the configuration."
+    validations:
+      required: false
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: evidence
+    attributes:
+      label: Evidence
+      description: A host needs a documentation link or an inspected product version.
+      options:
+        - label: I included a documentation link, an inspected product version, or both.
+          required: true
+  - type: textarea
+    id: config-details
+    attributes:
+      label: What you know about the MCP configuration
+      description: "Configuration path, scope, server key, format, and entry shape if you know them. Do not paste credentials."
+      placeholder: "Example: project file .myhost/mcp.json, server key mcpServers, JSON, both stdio and HTTP"
+    validations:
+      required: false
+  - type: checkboxes
+    id: credentials
+    attributes:
+      label: Credentials check
+      options:
+        - label: I removed API keys, bearer tokens, cookies, and other credentials from this report and any attachments.
+          required: true

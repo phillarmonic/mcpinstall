@@ -41,6 +41,35 @@ func TestRunInstallsEveryRequestedHost(t *testing.T) {
 	}
 }
 
+func TestRunReportsRelativePathsUnderARelativeRoot(t *testing.T) {
+	// Windows cannot make a path relative across drives, and the checkout and the
+	// temporary directory can be on different ones.
+	t.Chdir(t.TempDir())
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if mkdirErr := os.Mkdir(filepath.Join(root, ".git"), 0o750); mkdirErr != nil {
+		t.Fatal(mkdirErr)
+	}
+	relRoot, err := filepath.Rel(cwd, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := Run(request(relRoot, catalog.Claude, catalog.Swival), false)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := []string{".mcp.json", filepath.Join(".swival", "mcp.json")}
+	for index, host := range []string{catalog.Claude, catalog.Swival} {
+		if len(results[index].Paths) != 1 || results[index].Paths[0] != want[index] {
+			t.Fatalf("%s paths = %v, want [%s]", host, results[index].Paths, want[index])
+		}
+	}
+}
+
 func TestRunReportsPathsRelativeToRoot(t *testing.T) {
 	root := t.TempDir()
 
@@ -105,15 +134,18 @@ func TestRunKeepsGoingWhenOneHostFails(t *testing.T) {
 	}
 }
 
-func TestRunReportsAUserLevelOnlyHostWithoutBlockingTheRest(t *testing.T) {
+func TestRunReportsAGlobalOnlyHostWithoutBlockingTheRest(t *testing.T) {
 	root := t.TempDir()
 
-	results, err := Run(request(root, catalog.CopilotJetBrains, catalog.Claude), false)
+	results, err := Run(request(root, catalog.Gemini, catalog.Claude), false)
 	if err != nil {
-		t.Fatalf("a user-level-only host should be skipped, not fail the run: %v", err)
+		t.Fatalf("a global-only host should be skipped, not fail the run: %v", err)
 	}
 	if len(results) != 2 {
 		t.Fatalf("got %d results, want one per host", len(results))
+	}
+	if !results[0].Skipped || len(results[0].Paths) != 0 {
+		t.Fatalf("the global-only host should be reported as skipped: %#v", results[0])
 	}
 	if len(results[0].Warnings) == 0 || !strings.Contains(results[0].Warnings[0], "--scope global") {
 		t.Fatalf("the skip does not say what to do instead: %q", results[0].Warnings)
@@ -121,6 +153,25 @@ func TestRunReportsAUserLevelOnlyHostWithoutBlockingTheRest(t *testing.T) {
 	// The healthy host must still have been installed.
 	if _, statErr := os.Stat(filepath.Join(root, ".mcp.json")); statErr != nil {
 		t.Fatalf("a failing host blocked a healthy one: %v", statErr)
+	}
+}
+
+func TestRunInstallsCopilotJetBrainsProjectScope(t *testing.T) {
+	root := t.TempDir()
+
+	results, err := Run(request(root, catalog.CopilotJetBrains), false)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(results) != 1 || results[0].Skipped || results[0].Error != "" {
+		t.Fatalf("results = %#v, want one configured project result", results)
+	}
+	path := filepath.Join(root, ".github", "mcp.json")
+	if len(results[0].Paths) != 1 || results[0].Paths[0] != filepath.Join(".github", "mcp.json") {
+		t.Fatalf("paths = %v, want [.github/mcp.json]", results[0].Paths)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("expected project configuration at %s: %v", path, err)
 	}
 }
 
@@ -208,9 +259,9 @@ func TestDisplayPathMarksHomeRelativePaths(t *testing.T) {
 		t.Skip("no home directory available")
 	}
 
-	got := displayPath(home, filepath.Join(home, ".cursor", "mcp.json"))
+	got := FormatPath(home, filepath.Join(home, ".cursor", "mcp.json"))
 	if got != "~"+string(filepath.Separator)+filepath.Join(".cursor", "mcp.json") {
-		t.Fatalf("displayPath = %q", got)
+		t.Fatalf("FormatPath = %q", got)
 	}
 }
 
@@ -227,8 +278,55 @@ func TestDisplayPathKeepsPathsOutsideHomeWhole(t *testing.T) {
 		t.Skip("temporary directory is inside the home directory")
 	}
 
-	if got := displayPath(home, outside); got != outside {
-		t.Fatalf("displayPath = %q, want the whole path %q", got, outside)
+	if got := FormatPath(home, outside); got != outside {
+		t.Fatalf("FormatPath = %q, want the whole path %q", got, outside)
+	}
+}
+
+func TestFormatPathResolvesRelativeRootsAndPaths(t *testing.T) {
+	// Windows cannot make a path relative across drives, and the checkout and the
+	// temporary directory can be on different ones.
+	t.Chdir(t.TempDir())
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	relRoot, err := filepath.Rel(cwd, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := FormatPath(relRoot, filepath.Join(root, ".swival", "mcp.json")); got != filepath.Join(".swival", "mcp.json") {
+		t.Fatalf("absolute path under relative root = %q, want .swival/mcp.json", got)
+	}
+	if got := FormatPath(relRoot, filepath.Join(relRoot, ".mcp.json")); got != ".mcp.json" {
+		t.Fatalf("relative path under relative root = %q, want .mcp.json", got)
+	}
+}
+
+func TestSummaryCountsSkippedSeparately(t *testing.T) {
+	results := []Result{
+		{Host: "claude", Paths: []string{".mcp.json"}},
+		{Host: "cursor"},
+		{Host: "gemini", Skipped: true, Warnings: []string{"skipped: no project-level configuration"}},
+		{Host: "codex", Error: "boom"},
+	}
+	got := Summary(results, false, false)
+	want := "1 configured, 1 already current, 1 skipped, 1 failed"
+	if got != want {
+		t.Fatalf("Summary = %q, want %q", got, want)
+	}
+	counts := CountResults(results)
+	if counts.Changed != 1 || counts.Unchanged != 1 || counts.Skipped != 1 || counts.Failed != 1 || counts.Differing != 0 {
+		t.Fatalf("CountResults = %+v", counts)
+	}
+}
+
+func TestSummaryCountsEachHostInOneGroup(t *testing.T) {
+	results := []Result{{Host: "claude", Skipped: true, Paths: []string{".mcp.json"}}}
+	if got := Summary(results, false, false); got != "0 configured, 1 skipped" {
+		t.Fatalf("Summary = %q, want the host counted only as skipped", got)
 	}
 }
 
@@ -253,6 +351,21 @@ func TestSummaryCountsOutcomes(t *testing.T) {
 	// wording.
 	if got := Summary(results, true, false); got != "1 removed, 1 not installed, 1 failed" {
 		t.Fatalf("uninstall Summary = %q", got)
+	}
+}
+
+func TestSummarySeparatesDifferingEntries(t *testing.T) {
+	results := []Result{
+		{Host: "claude", Differing: true, Warnings: []string{"kept a different existing entry; pass --force to overwrite"}},
+		{Host: "cursor"},
+	}
+	got := Summary(results, false, false)
+	want := "0 configured, 1 with a differing entry, 1 already current"
+	if got != want {
+		t.Fatalf("Summary = %q, want %q", got, want)
+	}
+	if got := Summary(results, false, true); got != "0 would change, 1 with a differing entry, 1 already current" {
+		t.Fatalf("dry-run Summary = %q", got)
 	}
 }
 

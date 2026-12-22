@@ -15,10 +15,10 @@ type Adapter struct{}
 // Name is the catalog name used to select this adapter.
 func (Adapter) Name() string { return "copilot-jetbrains" }
 
-// SupportsScope reports that the plugin has only a user-level file. A
-// project-scope run skips it instead of failing every other host.
+// SupportsScope reports that the plugin reads both a project file and a
+// user-level file.
 func (Adapter) SupportsScope(scope platform.Scope) bool {
-	return scope == platform.ScopeGlobal
+	return scope == platform.ScopeGlobal || scope == platform.ScopeProject
 }
 
 // Status reports that the JetBrains plugin has a machine-readable MCP
@@ -45,7 +45,21 @@ func (Adapter) Install(target platform.Target, opts common.Options) ([]string, [
 	if err != nil {
 		return nil, nil, err
 	}
-	return common.Paths(path, changed), common.Warnings(warning), nil
+	paths := common.Paths(path, changed)
+	warnings := common.Warnings(warning)
+
+	if stale := staleMCPPath(target); stale != "" {
+		staleChanged, staleWarning, staleErr := removeMCP(stale, opts)
+		if staleErr != nil {
+			return nil, nil, staleErr
+		}
+		if staleChanged {
+			paths = append(paths, stale)
+		}
+		warnings = appendWarning(warnings, staleWarning)
+	}
+	warnings = appendWarning(warnings, projectOverrideWarning(target, common.EntryName(opts)))
+	return paths, warnings, nil
 }
 
 // Remove deletes the managed server entry from the JetBrains configuration.
@@ -58,5 +72,19 @@ func (Adapter) Remove(target platform.Target, opts common.Options) ([]string, []
 	if err != nil {
 		return nil, nil, err
 	}
-	return common.Paths(path, changed), common.Warnings(warning), nil
+	paths := common.Paths(path, changed)
+	warnings := common.Warnings(warning)
+
+	if stale := staleMCPPath(target); stale != "" {
+		staleChanged, staleWarning, staleErr := removeMCP(stale, opts)
+		if staleErr != nil {
+			return nil, nil, staleErr
+		}
+		if staleChanged {
+			paths = append(paths, stale)
+		}
+		warnings = appendWarning(warnings, staleWarning)
+	}
+	warnings = appendWarning(warnings, projectOverrideWarning(target, common.EntryName(opts)))
+	return paths, warnings, nil
 }

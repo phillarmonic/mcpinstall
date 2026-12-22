@@ -6,6 +6,7 @@ package install
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,8 +36,8 @@ type Request struct {
 
 // Result is the outcome of running one host adapter.
 //
-// The fields are ordered strings-then-slices to keep the garbage collector's
-// pointer scan tight, so do not regroup them for readability.
+// The fields are ordered to keep the garbage collector's pointer scan tight,
+// so do not regroup them for readability.
 type Result struct {
 	// Host is the catalog name of the adapter that ran.
 	Host string `json:"host"`
@@ -47,6 +48,21 @@ type Result struct {
 	Paths []string `json:"paths,omitempty"`
 	// Warnings describe anything preserved rather than rewritten.
 	Warnings []string `json:"warnings,omitempty"`
+	// Differing reports that an existing entry differs from the requested one
+	// and was kept because Force was not set.
+	Differing bool `json:"differing,omitempty"`
+	// Skipped reports that the host has nothing to configure for this request,
+	// such as a scope or transport it does not support.
+	Skipped bool `json:"skipped,omitempty"`
+}
+
+// SummaryCounts counts every host result in exactly one outcome group.
+type SummaryCounts struct {
+	Changed   int `json:"changed"`
+	Differing int `json:"differing"`
+	Unchanged int `json:"unchanged"`
+	Skipped   int `json:"skipped"`
+	Failed    int `json:"failed"`
 }
 
 // resolveOptions fills the server identity from the spec, letting an explicit
@@ -93,12 +109,8 @@ func resolveOptions(req Request) common.Options {
 // a flag wins over the embedded identity without discarding its other headers.
 func mergeHeaders(base, override map[string]string) map[string]string {
 	merged := make(map[string]string, len(base)+len(override))
-	for name, value := range base {
-		merged[name] = value
-	}
-	for name, value := range override {
-		merged[name] = value
-	}
+	maps.Copy(merged, base)
+	maps.Copy(merged, override)
 	return merged
 }
 
@@ -133,6 +145,7 @@ func Run(req Request, removing bool) ([]Result, error) {
 			results = append(results, Result{
 				Host:     host,
 				Warnings: []string{fmt.Sprintf("skipped: no %s-level configuration; pass --scope %s", req.Scope, otherScope(req.Scope))},
+				Skipped:  true,
 			})
 			continue
 		}
@@ -178,9 +191,17 @@ func runOne(adapter platform.Adapter, target platform.Target, opts common.Option
 
 	result.Paths = make([]string, 0, len(paths))
 	for _, path := range paths {
-		result.Paths = append(result.Paths, displayPath(target.Root, path))
+		result.Paths = append(result.Paths, FormatPath(target.Root, path))
 	}
 	result.Warnings = warnings
+	for _, warning := range warnings {
+		switch {
+		case common.IsKeptDifferentWarning(warning):
+			result.Differing = true
+		case strings.HasPrefix(warning, "skipped:") && len(result.Paths) == 0:
+			result.Skipped = true
+		}
+	}
 	return result
 }
 
@@ -206,17 +227,31 @@ func ResolveRoot(scope platform.Scope, override string) (string, error) {
 	return root, nil
 }
 
-// displayPath renders a configuration path relative to the scope root, using a
-// ~ prefix for global configuration, so output stays short and readable.
-func displayPath(root, path string) string {
-	rel, err := filepath.Rel(root, path)
+// FormatPath renders a written path relative to the scope root, using a ~
+// prefix when the resolved root is the home directory. Both sides are resolved
+// to absolute paths first, so a relative root (such as --root .) and paths an
+// adapter resolved absolutely, like swival and project hooks, follow the same
+// rule.
+func FormatPath(root, path string) string {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return path
+	}
+	absPath := path
+	if !filepath.IsAbs(absPath) {
+		absPath, err = filepath.Abs(absPath)
+		if err != nil {
+			return path
+		}
+	}
+	rel, err := filepath.Rel(absRoot, absPath)
 	if err != nil {
 		return path
 	}
 	if rel == "." {
 		return path
 	}
-	if root == homeDir() {
+	if home := homeDir(); home != "" && absRoot == home {
 		sep := string(filepath.Separator)
 		// A path outside the home directory has no "~" form. A redirected
 		// XDG_CONFIG_HOME reaches one, and abbreviating it would print a path
@@ -254,19 +289,29 @@ func UnchangedLabel(removing bool) string {
 	return "already current"
 }
 
-// Summary counts the hosts that changed something, for a closing line.
-func Summary(results []Result, removing, dryRun bool) string {
-	changed, unchanged, failed := 0, 0, 0
+// CountResults classifies every result once into its summary group.
+func CountResults(results []Result) SummaryCounts {
+	var counts SummaryCounts
 	for _, result := range results {
 		switch {
 		case result.Error != "":
-			failed++
+			counts.Failed++
+		case result.Skipped:
+			counts.Skipped++
 		case len(result.Paths) > 0:
-			changed++
+			counts.Changed++
+		case result.Differing:
+			counts.Differing++
 		default:
-			unchanged++
+			counts.Unchanged++
 		}
 	}
+	return counts
+}
+
+// Summary counts the hosts that changed something, for a closing line.
+func Summary(results []Result, removing, dryRun bool) string {
+	counts := CountResults(results)
 
 	verb := "configured"
 	switch {
@@ -275,12 +320,18 @@ func Summary(results []Result, removing, dryRun bool) string {
 	case removing:
 		verb = "removed"
 	}
-	parts := []string{fmt.Sprintf("%d %s", changed, verb)}
-	if unchanged > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", unchanged, UnchangedLabel(removing)))
+	parts := []string{fmt.Sprintf("%d %s", counts.Changed, verb)}
+	if counts.Differing > 0 {
+		parts = append(parts, fmt.Sprintf("%d with a differing entry", counts.Differing))
 	}
-	if failed > 0 {
-		parts = append(parts, fmt.Sprintf("%d failed", failed))
+	if counts.Unchanged > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s", counts.Unchanged, UnchangedLabel(removing)))
+	}
+	if counts.Skipped > 0 {
+		parts = append(parts, fmt.Sprintf("%d skipped", counts.Skipped))
+	}
+	if counts.Failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed", counts.Failed))
 	}
 	return strings.Join(parts, ", ")
 }

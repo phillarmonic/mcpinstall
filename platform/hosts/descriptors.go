@@ -103,11 +103,11 @@ var descriptors = []Descriptor{
 	},
 	{
 		Host:  "grok",
-		Label: "Grok Build CLI MCP settings",
+		Label: "Grok Build terminal UI MCP settings",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "toml", ServersKey: "mcp_servers",
 		},
-		Scopes: []platform.Scope{platform.ScopeGlobal},
+		Scopes: []platform.Scope{platform.ScopeProject, platform.ScopeGlobal},
 		Path:   grokPath,
 		Kind:   TOMLTop,
 		Key:    "mcp_servers",
@@ -236,13 +236,13 @@ var descriptors = []Descriptor{
 		Entry:    primeAgentEntry,
 	},
 	{
-		Host:  "opencode2",
+		Host:  "opencode",
 		Label: "OpenCode V2 MCP settings",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcp.servers", NativeTools: true,
 		},
 		Path:  opencode2Path,
-		Kind:  JSONNested,
+		Kind:  OpenCodeV2,
 		Key:   "mcp.servers",
 		Entry: opencode2Entry,
 	},

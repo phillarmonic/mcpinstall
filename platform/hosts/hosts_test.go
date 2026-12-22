@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
+
 	"github.com/phillarmonic/mcpinstall/platform"
 	"github.com/phillarmonic/mcpinstall/platform/common"
 )
@@ -93,7 +94,7 @@ func globalPathFor(t *testing.T, host string) string {
 		return filepath.Join(".config", "muse", "settings.json")
 	case "prime-agent":
 		return filepath.Join(".prime", "agent", "settings.json")
-	case "opencode2":
+	case "opencode":
 		return filepath.Join(".config", "opencode", "opencode.jsonc")
 	default:
 		t.Fatalf("no expected path for %q", host)
@@ -113,7 +114,7 @@ func TestGlobalHostsWriteTheirDocumentedFile(t *testing.T) {
 		"claude-desktop", "gemini", "openclaw", "omp", "antigravity",
 		"zero", "zcode", "devin", "grok", "kimi", "kiro", "command-code",
 		"ibm-bob", "copilot-cli", "droid", "zed", "muse", "prime-agent",
-		"opencode2",
+		"opencode",
 	} {
 		t.Run(host, func(t *testing.T) {
 			adapter := All()[host]
@@ -155,7 +156,7 @@ func TestNestedHostsWriteUnderTheServerMap(t *testing.T) {
 		{"openclaw", globalPathFor(t, "openclaw"), "mcp.servers"},
 		{"zero", globalPathFor(t, "zero"), "mcp.servers"},
 		{"zcode", globalPathFor(t, "zcode"), "mcp.servers"},
-		{"opencode2", globalPathFor(t, "opencode2"), "mcp.servers"},
+		{"opencode", globalPathFor(t, "opencode"), "mcp.servers"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.host, func(t *testing.T) {
@@ -185,17 +186,17 @@ func TestNestedHostsWriteUnderTheServerMap(t *testing.T) {
 func TestStdioEntriesMatchEachHostShape(t *testing.T) {
 	opts := stdioOptions()
 	cases := []struct {
-		host string
 		want map[string]any
+		host string
 	}{
-		{"gemini", map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}, "timeout": float64(geminiTimeoutMs)}},
-		{"antigravity", map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}, "timeout": float64(geminiTimeoutMs)}},
-		{"omp", map[string]any{"type": "stdio", "command": "demo-mcp", "args": []any{"--stdio"}, "enabled": true}},
-		{"devin", map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}}},
-		{"command-code", map[string]any{"transport": "stdio", "enabled": true, "command": "demo-mcp", "args": []any{"--stdio"}}},
-		{"copilot-cli", map[string]any{"type": "local", "command": "demo-mcp", "args": []any{"--stdio"}, "tools": []any{"*"}}},
-		{"muse", map[string]any{"type": "stdio", "command": "demo-mcp", "args": []any{"--stdio"}, "mode": "optional"}},
-		{"openclaw", map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}}},
+		{map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}, "timeout": float64(geminiTimeoutMs)}, "gemini"},
+		{map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}, "timeout": float64(geminiTimeoutMs)}, "antigravity"},
+		{map[string]any{"type": "stdio", "command": "demo-mcp", "args": []any{"--stdio"}, "enabled": true}, "omp"},
+		{map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}}, "devin"},
+		{map[string]any{"transport": "stdio", "enabled": true, "command": "demo-mcp", "args": []any{"--stdio"}}, "command-code"},
+		{map[string]any{"type": "local", "command": "demo-mcp", "args": []any{"--stdio"}, "tools": []any{"*"}}, "copilot-cli"},
+		{map[string]any{"type": "stdio", "command": "demo-mcp", "args": []any{"--stdio"}, "mode": "optional"}, "muse"},
+		{map[string]any{"command": "demo-mcp", "args": []any{"--stdio"}}, "openclaw"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.host, func(t *testing.T) {
@@ -211,19 +212,19 @@ func TestStdioEntriesMatchEachHostShape(t *testing.T) {
 func TestHTTPEntriesMatchEachHostShape(t *testing.T) {
 	opts := httpOptions()
 	cases := []struct {
-		host string
 		want map[string]any
+		host string
 	}{
-		{"gemini", map[string]any{"httpUrl": "https://example.test/mcp", "timeout": float64(geminiTimeoutMs), "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"antigravity", map[string]any{"serverUrl": "https://example.test/mcp", "timeout": float64(geminiTimeoutMs), "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"openclaw", map[string]any{"url": "https://example.test/mcp", "transport": "streamable-http", "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"omp", map[string]any{"type": "http", "url": "https://example.test/mcp", "enabled": true, "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"devin", map[string]any{"url": "https://example.test/mcp", "transport": "http", "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"command-code", map[string]any{"transport": "http", "enabled": true, "url": "https://example.test/mcp", "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"ibm-bob", map[string]any{"type": "streamable-http", "url": "https://example.test/mcp", "protocolNegotiation": "legacy", "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"copilot-cli", map[string]any{"type": "http", "url": "https://example.test/mcp", "headers": map[string]any{"Authorization": "Bearer token"}, "tools": []any{"*"}}},
-		{"opencode2", map[string]any{"type": "remote", "url": "https://example.test/mcp", "oauth": false, "headers": map[string]any{"Authorization": "Bearer token"}}},
-		{"muse", map[string]any{"type": "http", "url": "https://example.test/mcp", "headers": map[string]any{"Authorization": "Bearer token"}, "mode": "optional"}},
+		{map[string]any{"httpUrl": "https://example.test/mcp", "timeout": float64(geminiTimeoutMs), "headers": map[string]any{"Authorization": "Bearer token"}}, "gemini"},
+		{map[string]any{"serverUrl": "https://example.test/mcp", "timeout": float64(geminiTimeoutMs), "headers": map[string]any{"Authorization": "Bearer token"}}, "antigravity"},
+		{map[string]any{"url": "https://example.test/mcp", "transport": "streamable-http", "headers": map[string]any{"Authorization": "Bearer token"}}, "openclaw"},
+		{map[string]any{"type": "http", "url": "https://example.test/mcp", "enabled": true, "headers": map[string]any{"Authorization": "Bearer token"}}, "omp"},
+		{map[string]any{"url": "https://example.test/mcp", "transport": "http", "headers": map[string]any{"Authorization": "Bearer token"}}, "devin"},
+		{map[string]any{"transport": "http", "enabled": true, "url": "https://example.test/mcp", "headers": map[string]any{"Authorization": "Bearer token"}}, "command-code"},
+		{map[string]any{"type": "streamable-http", "url": "https://example.test/mcp", "protocolNegotiation": "legacy", "headers": map[string]any{"Authorization": "Bearer token"}}, "ibm-bob"},
+		{map[string]any{"type": "http", "url": "https://example.test/mcp", "headers": map[string]any{"Authorization": "Bearer token"}, "tools": []any{"*"}}, "copilot-cli"},
+		{map[string]any{"type": "remote", "url": "https://example.test/mcp", "oauth": false, "headers": map[string]any{"Authorization": "Bearer token"}}, "opencode"},
+		{map[string]any{"type": "http", "url": "https://example.test/mcp", "headers": map[string]any{"Authorization": "Bearer token"}, "mode": "optional"}, "muse"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.host, func(t *testing.T) {
@@ -262,7 +263,7 @@ func TestCopilotCLILeavesToolSearchAsTheHostDefault(t *testing.T) {
 func TestOpenCodeV2HonoursTheNativeToolMode(t *testing.T) {
 	for _, opts := range []common.Options{stdioOptions(), httpOptions()} {
 		opts.ToolMode = common.ToolModeNative
-		entry, err := All()["opencode2"].(Descriptor).Entry(opts)
+		entry, err := All()["opencode"].(Descriptor).Entry(opts)
 		if err != nil {
 			t.Fatalf("Entry: %v", err)
 		}
@@ -273,12 +274,134 @@ func TestOpenCodeV2HonoursTheNativeToolMode(t *testing.T) {
 }
 
 func TestOpenCodeV2LeavesCodeModeAsTheHostDefault(t *testing.T) {
-	entry, err := All()["opencode2"].(Descriptor).Entry(stdioOptions())
+	entry, err := All()["opencode"].(Descriptor).Entry(stdioOptions())
 	if err != nil {
 		t.Fatalf("Entry: %v", err)
 	}
 	if _, ok := entry["codemode"]; ok {
 		t.Fatalf("default entry sets codemode: %#v", entry)
+	}
+}
+
+func TestOpenCodeV2RemoteOAuthOnlyWithCredentials(t *testing.T) {
+	without := httpOptions()
+	delete(without.Headers, "Authorization")
+	entry, err := All()["opencode"].(Descriptor).Entry(without)
+	if err != nil {
+		t.Fatalf("Entry: %v", err)
+	}
+	if _, ok := entry["oauth"]; ok {
+		t.Fatalf("OAuth-only remote entry set oauth: %#v", entry)
+	}
+
+	withToken := without
+	withToken.TokenEnvVar = "DEMO_TOKEN"
+	entry, err = All()["opencode"].(Descriptor).Entry(withToken)
+	if err != nil {
+		t.Fatalf("Entry: %v", err)
+	}
+	if entry["oauth"] != false {
+		t.Fatalf("token-authenticated remote entry = %#v, want oauth:false", entry)
+	}
+
+	entry, err = All()["opencode"].(Descriptor).Entry(httpOptions())
+	if err != nil {
+		t.Fatalf("Entry: %v", err)
+	}
+	if entry["oauth"] != false {
+		t.Fatalf("header-authenticated remote entry = %#v, want oauth:false", entry)
+	}
+}
+
+func TestOpenCodeV2MigratesManagedV1EntryAndUninstallRemovesBothShapes(t *testing.T) {
+	clearEnv(t)
+	root := t.TempDir()
+	target := platform.Target{Scope: platform.ScopeProject, Root: root}
+	path := filepath.Join(root, "opencode.json")
+	initial := `{"mcp":{"demo":{"type":"local","command":["demo-mcp","--stdio"],"enabled":true},"sibling":{"type":"local","command":["sibling"],"enabled":true}}}`
+	if err := os.WriteFile(path, []byte(initial), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	paths, warnings, err := All()["opencode"].Install(target, stdioOptions())
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if len(paths) != 1 || paths[0] != path || len(warnings) != 0 {
+		t.Fatalf("paths=%v warnings=%v", paths, warnings)
+	}
+	document := readJSON(t, path)
+	mcp := document["mcp"].(map[string]any)
+	if _, legacy := mcp["demo"]; legacy {
+		t.Fatalf("managed V1 entry survived migration: %#v", mcp)
+	}
+	if _, sibling := mcp["sibling"]; !sibling {
+		t.Fatalf("unrelated V1 entry was dropped: %#v", mcp)
+	}
+	servers := mcp["servers"].(map[string]any)
+	entry := servers["demo"].(map[string]any)
+	if entry["type"] != "local" || entry["enabled"] != nil {
+		t.Fatalf("migrated entry = %#v", entry)
+	}
+
+	paths, warnings, err = All()["opencode"].Install(target, stdioOptions())
+	if err != nil {
+		t.Fatalf("second Install: %v", err)
+	}
+	if len(paths) != 0 || len(warnings) != 0 {
+		t.Fatalf("second install changed something: paths=%v warnings=%v", paths, warnings)
+	}
+
+	// Put a V1 shape back next to the V2 entry; one uninstall removes both.
+	mcp["demo"] = map[string]any{"type": "local", "command": []any{"old"}, "enabled": true}
+	document["mcp"] = mcp
+	data, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := All()["opencode"].Remove(target, stdioOptions()); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	document = readJSON(t, path)
+	mcp = document["mcp"].(map[string]any)
+	if _, legacy := mcp["demo"]; legacy {
+		t.Fatalf("V1 entry survived uninstall: %#v", mcp)
+	}
+	if servers, ok := mcp["servers"].(map[string]any); ok {
+		if _, exists := servers["demo"]; exists {
+			t.Fatalf("V2 entry survived uninstall: %#v", servers)
+		}
+	}
+	if _, sibling := mcp["sibling"]; !sibling {
+		t.Fatalf("unrelated entry was dropped on uninstall: %#v", mcp)
+	}
+}
+
+func TestOpenCodeV2PrefersTheHighestPrecedenceProjectConfig(t *testing.T) {
+	clearEnv(t)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "opencode.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".opencode"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(root, ".opencode", "opencode.json")
+	if err := os.WriteFile(nested, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths, _, err := All()["opencode"].Install(
+		platform.Target{Scope: platform.ScopeProject, Root: root},
+		stdioOptions(),
+	)
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if len(paths) != 1 || paths[0] != nested {
+		t.Fatalf("paths=%v, want the .opencode config %s", paths, nested)
 	}
 }
 
@@ -359,6 +482,29 @@ func TestMuseUsesTheExistingSnakeCaseMapAndSchemaVersion(t *testing.T) {
 	}
 	if _, ok := rootMap["mcpServers"]; ok {
 		t.Fatal("Muse must not hold both server maps")
+	}
+}
+
+func TestMuseReportsDifferentExistingEntry(t *testing.T) {
+	clearEnv(t)
+	root := t.TempDir()
+	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
+	path := filepath.Join(root, globalPathFor(t, "muse"))
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"schema_version":1,"mcpServers":{"demo":{"command":"/custom/path","args":["--stdio"],"headers":{"Authorization":"Bearer muse-secret"}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths, warnings, err := All()["muse"].Install(target, stdioOptions())
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if len(paths) != 0 || len(warnings) != 1 || !common.IsKeptDifferentWarning(warnings[0]) || !strings.Contains(warnings[0], "--force") {
+		t.Fatalf("paths=%v warnings=%v, want one differing-entry warning", paths, warnings)
+	}
+	if strings.Contains(warnings[0], "muse-secret") {
+		t.Fatalf("warning leaked existing entry content: %q", warnings[0])
 	}
 }
 
@@ -611,7 +757,7 @@ func readTOML(t *testing.T, path string) map[string]any {
 
 func nestedValue(root map[string]any, dotted string) (any, bool) {
 	current := any(root)
-	for _, key := range strings.Split(dotted, ".") {
+	for key := range strings.SplitSeq(dotted, ".") {
 		object, ok := current.(map[string]any)
 		if !ok {
 			return nil, false
@@ -647,6 +793,52 @@ func toStrings(values []any) []string {
 		}
 	}
 	return result
+}
+
+func TestGrokProjectScopeWritesRepoConfigAndIgnoresGrokHome(t *testing.T) {
+	clearEnv(t)
+	root := t.TempDir()
+	grokHome := t.TempDir()
+	t.Setenv("GROK_HOME", grokHome)
+	target := platform.Target{Scope: platform.ScopeProject, Root: root}
+
+	paths, warnings, err := All()["grok"].Install(target, stdioOptions())
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	want := filepath.Join(root, ".grok", "config.toml")
+	if len(paths) != 1 || paths[0] != want {
+		t.Fatalf("paths = %v, want [%s]", paths, want)
+	}
+	if _, statErr := os.Stat(filepath.Join(grokHome, "config.toml")); !os.IsNotExist(statErr) {
+		t.Fatalf("project install wrote GROK_HOME: %v", statErr)
+	}
+	doc := readTOML(t, want)
+	servers, ok := doc["mcp_servers"].(map[string]any)
+	if !ok {
+		t.Fatalf("mcp_servers = %#v", doc["mcp_servers"])
+	}
+	entry, ok := servers["demo"].(map[string]any)
+	if !ok {
+		t.Fatalf("demo entry = %#v", servers)
+	}
+	if entry["command"] != "demo-mcp" || entry["enabled"] != true {
+		t.Fatalf("entry = %#v", entry)
+	}
+
+	removed, _, err := All()["grok"].Remove(target, stdioOptions())
+	if err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if len(removed) != 1 || removed[0] != want {
+		t.Fatalf("removed = %v, want [%s]", removed, want)
+	}
+	if _, statErr := os.Stat(want); !os.IsNotExist(statErr) {
+		t.Fatalf("emptied project config survived removal: %v", statErr)
+	}
 }
 
 func TestGrokWritesTOMLHeaders(t *testing.T) {

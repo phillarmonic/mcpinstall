@@ -1,0 +1,29 @@
+# .graphifyignore — scopes what enters the mcpinstall knowledge graph.
+# Do NOT duplicate .gitignore here; graphify already merges it. This file is
+# only for graph-scoping: what is project signal vs. generated/tool noise.
+
+# Generated output and dependency state
+.venv/
+bin/
+build/
+site/
+dist/
+graphify-out/
+go.sum
+uv.lock
+
+# Copied presentation assets (Zensical sample + Shiki toolbar)
+docs/stylesheets/shiki.css
+docs/javascripts/shiki.mjs
+
+# Editor and agent metadata (not project logic)
+.idea/
+.vscode/
+.agents/
+.claude/
+.cursor/
+.github/skills/
+repertoire.yaml
+repertoire.lock.json
+AGENTS.md
+CLAUDE.md

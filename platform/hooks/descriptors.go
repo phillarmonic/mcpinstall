@@ -182,7 +182,7 @@ var descriptors = []Descriptor{
 	},
 	{
 		Agent:           "cursor",
-		Label:           "Cursor hooks",
+		Label:           "Grok Build desktop (formerly Cursor) hooks",
 		Scopes:          globalOnly,
 		Path:            cursorPath,
 		Shape:           FlatJSON,
@@ -212,7 +212,7 @@ var descriptors = []Descriptor{
 	},
 	{
 		Agent:           "grok",
-		Label:           "Grok Build CLI hooks",
+		Label:           "Grok Build terminal UI hooks",
 		Scopes:          globalOnly,
 		Path:            grokPath,
 		Shape:           NestedJSON,
@@ -336,6 +336,9 @@ var aliases = map[string]string{
 	"antigravity-cli":    "antigravity",
 	"grok-build":         "grok",
 	"grok-cli":           "grok",
+	"grok-tui":           "grok",
+	"grok-desktop":       "cursor",
+	"grok-build-desktop": "cursor",
 	"devin-cli":          "devin",
 	"commandcode":        "command-code",
 	"cmdc":               "command-code",

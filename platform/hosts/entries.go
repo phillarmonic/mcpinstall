@@ -10,7 +10,7 @@ import (
 
 // errZCodeNeedsHTTP marks the one host that cannot express a stdio entry. The
 // descriptor treats it as a skip with a warning, not a failure.
-var errZCodeNeedsHTTP = errors.New("ZCode keeps only HTTP entries (type/url/headers); configure a URL for this host")
+var errZCodeNeedsHTTP = errors.New("skipped: ZCode keeps only HTTP entries (type/url/headers); configure a URL for this host")
 
 // entryFunc builds one host's server entry from the shared options.
 type entryFunc func(common.Options) (map[string]any, error)
@@ -209,9 +209,13 @@ func opencode2Entry(opts common.Options) (map[string]any, error) {
 	var entry map[string]any
 	if common.IsHTTP(opts) {
 		entry = common.AddType(common.ManagedHTTP(opts, "url"), "remote")
-		// Without oauth:false the beta probes the endpoint for OAuth metadata
-		// on every connect.
-		entry["oauth"] = false
+		// V2 enables OAuth unless oauth is false
+		// (https://v2.opencode.ai/mcp-servers.md, checked with OpenCode 2.5.1).
+		// Only a server that authenticates with a header or token should
+		// disable it, so an OAuth-only server keeps the default sign-in flow.
+		if len(opts.Headers) > 0 || opts.TokenEnvVar != "" {
+			entry["oauth"] = false
+		}
 	} else {
 		command := make([]any, 0, len(opts.Args)+1)
 		command = append(command, opts.Command)

@@ -73,13 +73,13 @@ func TestInstallHonoursCommandOverride(t *testing.T) {
 
 	if _, _, err := (Adapter{}).Install(
 		platform.Target{Scope: platform.ScopeProject, Root: root},
-		common.Options{ServerName: "test-server", Command: "/opt/bin/aekf-mcp"},
+		common.Options{ServerName: "test-server", Command: "/opt/bin/demo-mcp"},
 	); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
 
 	entry := readServers(t, filepath.Join(root, ".mcp.json"))[testOptions.ServerName].(map[string]any)
-	if entry["command"] != "/opt/bin/aekf-mcp" {
+	if entry["command"] != "/opt/bin/demo-mcp" {
 		t.Fatalf("command = %v", entry["command"])
 	}
 }

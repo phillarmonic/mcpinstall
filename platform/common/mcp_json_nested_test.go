@@ -3,6 +3,7 @@ package common
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ func nestedConfig(t *testing.T) string {
 	if err := os.WriteFile(path, []byte(`{
   "mcp": {
     "servers": {
-      "other": {"command": "other-mcp"}
+      "other": {"command": "other-mcp", "headers": {"Authorization": "Bearer nested-secret"}}
     },
     "keep": true
   },
@@ -53,7 +54,7 @@ func TestUpsertMCPServerAtPathCreatesTheEntry(t *testing.T) {
 
 func TestUpsertMCPServerAtPathLeavesAnExistingEntryAlone(t *testing.T) {
 	path := nestedConfig(t)
-	changed, _, err := UpsertMCPServerAtPath(
+	changed, warning, err := UpsertMCPServerAtPath(
 		path, "test settings", []string{"mcp", "servers"}, "other",
 		map[string]any{"command": "replacement"}, Options{},
 	)
@@ -63,9 +64,74 @@ func TestUpsertMCPServerAtPathLeavesAnExistingEntryAlone(t *testing.T) {
 	if changed {
 		t.Fatal("an existing entry should be preserved without Force")
 	}
+	if !IsKeptDifferentWarning(warning) || !strings.Contains(warning, "--force") {
+		t.Fatalf("warning = %q, want a differing-entry outcome naming --force", warning)
+	}
+	for _, secret := range []string{"nested-secret", "Bearer", "other-mcp"} {
+		if strings.Contains(warning, secret) {
+			t.Fatalf("warning leaked existing entry content %q: %q", secret, warning)
+		}
+	}
 	servers := readJSON(t, path)["mcp"].(map[string]any)["servers"].(map[string]any)
 	if servers["other"].(map[string]any)["command"] != "other-mcp" {
 		t.Fatalf("existing entry was overwritten: %#v", servers["other"])
+	}
+}
+
+func TestUpsertMCPServerAtPathTreatsEqualEntryAsCurrent(t *testing.T) {
+	path := nestedConfig(t)
+	server := map[string]any{"command": "demo-mcp", "args": []any{}, "timeout": 5000}
+	if changed, warning, err := UpsertMCPServerAtPath(
+		path, "test settings", []string{"mcp", "servers"}, "demo", server, Options{},
+	); err != nil || !changed || warning != "" {
+		t.Fatalf("first upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	changed, warning, err := UpsertMCPServerAtPath(
+		path, "test settings", []string{"mcp", "servers"}, "demo", server, Options{},
+	)
+	if err != nil || warning != "" || changed {
+		t.Fatalf("equal upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+}
+
+func TestUpsertMCPServerAtPathForceReplacesExistingEntry(t *testing.T) {
+	path := nestedConfig(t)
+	changed, warning, err := UpsertMCPServerAtPath(
+		path, "test settings", []string{"mcp", "servers"}, "other",
+		map[string]any{"command": "replacement"}, Options{Force: true},
+	)
+	if err != nil || warning != "" || !changed {
+		t.Fatalf("forced upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	servers := readJSON(t, path)["mcp"].(map[string]any)["servers"].(map[string]any)
+	if servers["other"].(map[string]any)["command"] != "replacement" {
+		t.Fatalf("existing entry was not replaced: %#v", servers["other"])
+	}
+}
+
+func TestUpsertMCPServerAtPathDryRunReportsDifferentWithoutWriting(t *testing.T) {
+	path := nestedConfig(t)
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, warning, err := UpsertMCPServerAtPath(
+		path, "test settings", []string{"mcp", "servers"}, "other",
+		map[string]any{"command": "replacement"}, Options{DryRun: true},
+	)
+	if err != nil || changed || !IsKeptDifferentWarning(warning) {
+		t.Fatalf("dry-run differing upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	changed, warning, err = UpsertMCPServerAtPath(
+		path, "test settings", []string{"mcp", "servers"}, "other",
+		map[string]any{"command": "replacement"}, Options{DryRun: true, Force: true},
+	)
+	if err != nil || warning != "" || !changed {
+		t.Fatalf("dry-run forced upsert: changed=%v warning=%q err=%v", changed, warning, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != string(original) {
+		t.Fatalf("dry run changed the file: %q, %v", got, err)
 	}
 }
 
