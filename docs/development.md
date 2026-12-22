@@ -86,8 +86,9 @@ Three GitHub Actions workflows live under `.github/workflows/`:
   manual dispatch from `master`. Its permissions are limited to
   `contents: read`, `pages: write`, and `id-token: write`.
 - `release.yml` runs only for `v*.*.*` version tags. It runs `xdrun ci`,
-  writes the release body with `xdrun release-notes version=<tag>`, and
-  creates the GitHub release from `build/release-notes.md`.
+  writes the release body with `scripts/release_notes.py`, the script behind
+  `xdrun release-notes`, and creates the GitHub release from
+  `build/release-notes.md`.
 
 Enable GitHub Pages for the repository with **Settings > Pages > Build and
 deployment > Source** set to **GitHub Actions** before the first docs workflow
