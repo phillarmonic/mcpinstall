@@ -28,6 +28,7 @@ func devinFormerSetup(t *testing.T) (platform.Target, string, string) {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
 	for _, name := range []string{
 		"XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA", "CLAUDE_CONFIG_DIR",
 		"CODEX_HOME", "GROK_HOME", "KIMI_CODE_HOME", "KIRO_HOME", "COPILOT_HOME",

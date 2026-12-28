@@ -151,3 +151,22 @@ func roundTripJSON(value any) (any, error) {
 	}
 	return out, nil
 }
+
+// JSONMemberNames returns the member names of the object at keys in the JSON
+// file at path, in the order the file has them. It returns nil when there is no
+// such object or jsonetto cannot read the file.
+func JSONMemberNames(path string, keys ...string) []string {
+	// #nosec G304 -- see removeFromKey.
+	source, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	doc, err := parseJSONDocument(source)
+	if err != nil {
+		return nil
+	}
+	if node := doc.at(keys); node != nil {
+		return node.names
+	}
+	return nil
+}

@@ -3,6 +3,7 @@ package install
 import (
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/phillarmonic/mcpinstall"
 	"github.com/phillarmonic/mcpinstall/platform"
 	"github.com/phillarmonic/mcpinstall/platform/catalog"
 	"github.com/phillarmonic/mcpinstall/platform/common"
@@ -497,5 +499,108 @@ func TestTrustDevinIgnoresAppDataOutsideWindows(t *testing.T) {
 	trustOne(t, "devin", platform.ScopeGlobal, root, false)
 	if got := readFixture(t, filepath.Join(root, ".config", "devin", "config.json")); !strings.Contains(got, "mcp__test-server__*") {
 		t.Fatalf("devin config = %s", got)
+	}
+}
+
+func TestProjectUninstallRemovesCopilotCLIApprovalOfThatProjectOnly(t *testing.T) {
+	clearTrustEnv(t)
+	copilotHome := t.TempDir()
+	t.Setenv("COPILOT_HOME", copilotHome)
+	config := filepath.Join(copilotHome, "permissions-config.json")
+	repo, other := t.TempDir(), t.TempDir()
+	trustOne(t, "copilot-cli", platform.ScopeProject, repo, false)
+	trustOne(t, "copilot-cli", platform.ScopeProject, other, false)
+
+	result := runOneHost(t, "copilot-cli", platform.ScopeProject, repo, true, false, false)
+	if len(result.Paths) != 1 || result.Skipped {
+		t.Fatalf("result = %+v, want one changed path", result)
+	}
+	locations := nestedMap(t, readJSONMap(t, config), "locations")
+	if _, ok := locations[physicalPath(t, other)]; !ok || len(locations) != 1 {
+		t.Fatalf("locations = %v, want only %q", locations, other)
+	}
+	if again := runOneHost(t, "copilot-cli", platform.ScopeProject, repo, true, false, false); !again.Skipped || len(again.Paths) != 0 {
+		t.Fatalf("second uninstall = %+v, want skipped", again)
+	}
+}
+
+// TestUninstallLegacyRemovesApprovalsThatOnlyLookShared covers names such as
+// test.server and test_server: some hosts spell their rules the same way, and
+// others keep the raw name.
+func TestUninstallLegacyRemovesApprovalsThatOnlyLookShared(t *testing.T) {
+	const global = platform.ScopeGlobal
+	for _, host := range []string{"claude", "cursor", "opencode", "opencode1", "devin", "command-code", "kimi", "antigravity", "copilot-cli"} {
+		for _, scope := range []platform.Scope{global, platform.ScopeProject} {
+			t.Run(host+"/"+string(scope), func(t *testing.T) {
+				clearTrustEnv(t)
+				root := t.TempDir()
+				copilotHome := filepath.Join(root, ".copilot")
+				t.Setenv("COPILOT_HOME", copilotHome)
+				spec, former := testSpec, testSpec
+				spec.Name, former.Name = "test_server", "test.server"
+				trust := func(spec mcpinstall.Spec) {
+					t.Helper()
+					if _, err := RunTrust(TrustRequest{Spec: spec, Hosts: []string{host}, Scope: scope, Root: root}, false); err != nil {
+						t.Fatal(err)
+					}
+				}
+				trust(spec)
+				want := snapshot(t, root)
+				trust(former)
+				if _, err := Run(Request{
+					Spec: spec, Hosts: []string{host}, Scope: scope, Root: root,
+					Options: common.Options{EntryName: former.Name},
+				}, true); err != nil {
+					t.Fatal(err)
+				}
+				if got := snapshot(t, root); !maps.Equal(got, want) {
+					t.Fatalf("got %v\nwant %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestTrustOpenCodeV1RuleIsTheFinalWord(t *testing.T) {
+	cases := map[string]struct {
+		body, want string
+		changed    bool
+	}{
+		"a later deny moves it": {
+			"{\n  \"permission\": {\n    \"test-server_*\": \"allow\",\n    // Everything else.\n    \"*\": \"deny\"\n  }\n}\n",
+			"{\n  \"permission\": {\n    // Everything else.\n    \"*\": \"deny\",\n    \"test-server_*\": \"allow\"\n  }\n}\n", true,
+		},
+		"an ask before a deny moves too": {
+			"{\n  \"permission\": {\n    \"test-server_*\": \"ask\",\n    \"test-*\": \"deny\"\n  }\n}\n",
+			"{\n  \"permission\": {\n    \"test-*\": \"deny\",\n    \"test-server_*\": \"allow\"\n  }\n}\n", true,
+		},
+		"an earlier deny does not": {
+			"{\n  \"permission\": {\n    \"*\": \"deny\",\n    \"test-server_*\": \"allow\",\n    \"bash\": \"ask\"\n  }\n}\n", "", false,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearTrustEnv(t)
+			root := t.TempDir()
+			path := writeFixture(t, root, "opencode.json", tc.body)
+			plan, err := RunTrust(TrustRequest{Spec: testSpec, Hosts: []string{"opencode1"}, Scope: platform.ScopeProject, Root: root, DryRun: true}, false)
+			if err != nil || (len(plan[0].Paths) == 1) != tc.changed || readFixture(t, path) != tc.body {
+				t.Fatalf("dry run = %+v, %v", plan, err)
+			}
+			result := trustOne(t, "opencode1", platform.ScopeProject, root, false)
+			if (len(result.Paths) == 1) != tc.changed {
+				t.Fatalf("result = %+v, want changed=%v", result, tc.changed)
+			}
+			want := tc.want
+			if want == "" {
+				want = tc.body
+			}
+			if got := readFixture(t, path); got != want {
+				t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+			}
+			if again := trustOne(t, "opencode1", platform.ScopeProject, root, false); len(again.Paths) != 0 {
+				t.Fatalf("repeat changed: %+v", again)
+			}
+		})
 	}
 }

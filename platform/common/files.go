@@ -33,6 +33,10 @@ type Options struct {
 	// EntryName is the server key an uninstall deletes. Empty deletes
 	// ServerName. Install ignores it.
 	EntryName string
+	// KeepApprovalsOf names a server whose approvals Untrust must leave alone
+	// while it clears those of ServerName. An uninstall of a former name sets
+	// it to the current one, because some hosts spell both the same way.
+	KeepApprovalsOf string
 	// ToolMode selects how a host that groups MCP tools presents this server:
 	// "code-mode" keeps the host grouping, "native" exposes each tool on the
 	// provider's native tool list. Empty uses the host default.

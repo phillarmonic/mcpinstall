@@ -49,6 +49,9 @@ func editTrust(target platform.Target, opts common.Options, removing bool) ([]st
 	editServer := common.AddString
 	if removing {
 		editServer = common.RemoveString
+		if common.SharesToolRule(opts) {
+			editRule = func(map[string]any) (bool, string) { return false, "" }
+		}
 	}
 	changed, warning, err := common.EditJSONObject(path, trustLabel, opts, func(cfg map[string]any) (bool, string) {
 		changed, unusable := editRule(cfg)

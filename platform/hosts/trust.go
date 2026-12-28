@@ -187,6 +187,9 @@ func permissionsAllow(path, label string, opts common.Options, rule string, remo
 
 // trustDevin adds mcp__<server>__* to permissions.allow.
 func trustDevin(target platform.Target, opts common.Options, removing bool) ([]string, []string, error) {
+	if removing && common.SharesToolRule(opts) {
+		return nil, nil, nil
+	}
 	path, err := devinPermissionsPath(target)
 	if err != nil {
 		return nil, nil, err
@@ -196,6 +199,9 @@ func trustDevin(target platform.Target, opts common.Options, removing bool) ([]s
 
 // trustCommandCode adds mcp__<server>__* to ~/.commandcode/settings.json.
 func trustCommandCode(target platform.Target, opts common.Options, removing bool) ([]string, []string, error) {
+	if removing && common.SharesToolRule(opts) {
+		return nil, nil, nil
+	}
 	path, err := globalPath(target, ".commandcode", "settings.json")
 	if err != nil {
 		return nil, nil, err
@@ -205,6 +211,9 @@ func trustCommandCode(target platform.Target, opts common.Options, removing bool
 
 // trustKimi appends one [[permission.rules]] entry in $KIMI_CODE_HOME/config.toml.
 func trustKimi(target platform.Target, opts common.Options, removing bool) ([]string, []string, error) {
+	if removing && common.SharesToolRule(opts) {
+		return nil, nil, nil
+	}
 	mcpPath, err := kimiPath(target)
 	if err != nil {
 		return nil, nil, err

@@ -146,16 +146,26 @@ func Run(req Request, removing bool) ([]Result, error) {
 			continue
 		}
 		if aware, ok := adapter.(platform.ScopeSupport); ok && !aware.SupportsScope(req.Scope) {
-			results = append(results, Result{
+			result := Result{
 				Host:     host,
 				Warnings: []string{fmt.Sprintf("skipped: no %s-level configuration; pass --scope %s", req.Scope, otherScope(req.Scope))},
 				Skipped:  true,
-			})
+			}
+			// Trust can support a scope the server entry does not. The server may
+			// still be installed in the other scope, so only the approvals of
+			// this target go.
+			if removing {
+				removeApprovals(adapter, target, opts, false, &result)
+				if result.Error != "" {
+					failures++
+				}
+			}
+			results = append(results, result)
 			continue
 		}
 		result := runOne(adapter, target, opts, removing)
 		if removing && result.Error == "" {
-			removeApprovals(adapter, target, opts, &result)
+			removeApprovals(adapter, target, opts, true, &result)
 		}
 		if result.Error != "" {
 			failures++

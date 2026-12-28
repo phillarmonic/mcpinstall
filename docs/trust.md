@@ -33,7 +33,9 @@ trusted or not trusted. One such setting stops the whole edit of that file, so a
 host is never left half trusted. A `null` value is treated as absent.
 
 In OpenCode V1, `"permission": "allow"` already covers every server and reports
-`already trusted`. The `"ask"` and `"deny"` string forms are yours to change and
+`already trusted`. In the map form the last matching rule wins, so `trust` moves
+the server's rule to the end when a later `ask` or `deny` rule could match its
+tools. The `"ask"` and `"deny"` string forms are yours to change and
 are preserved with the warning.
 
 ## What untrust and uninstall remove
@@ -48,9 +50,10 @@ name. That happens even when the server entry is already gone. An identical
 value you wrote by hand cannot be told apart and is removed too. For OpenCode,
 both `untrust` and `uninstall` check every existing configuration file, and
 `uninstall` removes both the V1 and V2 rule shapes. For Copilot CLI,
-`uninstall` removes this server's server-wide approval from every location.
-`uninstall-legacy` keeps approvals when the former name and the current one
-spell their tools the same way, such as `my.server` and `my_server`.
+a global `uninstall` removes this server's server-wide approval from every
+location, and a project `uninstall` only from that project.
+`uninstall-legacy` keeps a rule that the former name and the current one share,
+such as Claude Code's `mcp__my_server__*` for both `my.server` and `my_server`.
 
 `install` treats the trust settings that live inside the server entry (Codex's
 `default_tools_approval_mode`, Gemini's `trust`, Kiro's `autoApprove` and

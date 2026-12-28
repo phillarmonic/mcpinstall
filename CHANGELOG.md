@@ -19,7 +19,7 @@ Release sections are promoted from `Unreleased` by `xdrun prepare-release`.
 
 ### Changed
 
-- `uninstall` and `uninstall-legacy` also remove the tool approvals `trust` writes for the host and scope, including identical ones written by hand. Copilot CLI uninstall removes the server's approval from every location.
+- `uninstall` and `uninstall-legacy` also remove the tool approvals `trust` writes for the host and scope, including identical ones written by hand. A global Copilot CLI uninstall removes the server's approval from every location, and a project one only from that project.
 - `install` no longer compares the trust settings of an existing Codex, Gemini CLI, Kiro or OpenClaw entry, and `--force` keeps them.
 - The minimum Go version is now 1.27 (`go.mod` sets `go 1.27` and `toolchain go1.27.5`). The JSON writer now edits files in place, which uses the new direct dependency `github.com/concertalis/jsonetto` v0.3.0, and that module requires Go 1.27. Consumers on Go 1.26 must upgrade to build this release.
 

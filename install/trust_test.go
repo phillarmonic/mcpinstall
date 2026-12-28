@@ -47,7 +47,9 @@ func devinDir() string {
 func clearTrustEnv(t *testing.T) {
 	t.Helper()
 	// Copilot CLI project scope resolves the real home directory.
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	for _, name := range []string{
 		"XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA",
 		"CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "KIMI_CODE_HOME",

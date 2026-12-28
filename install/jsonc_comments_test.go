@@ -64,6 +64,7 @@ func TestEveryJSONHostKeepsCommentedConfig(t *testing.T) {
 				clearTrustEnv(t)
 				root := t.TempDir()
 				t.Setenv("HOME", root)
+				t.Setenv("USERPROFILE", root)
 				run := func(removing bool) {
 					t.Helper()
 					if slices.Contains(catalog.Names(), name) {

@@ -18,13 +18,26 @@ func trustAction(server string) string {
 	return common.SanitizeToolSegment(server) + "_*"
 }
 
-// Trust adds an allow rule for the server's tools to the V1 permission map.
+// Trust adds an allow rule for the server's tools to the V1 permission map. The
+// last matching rule wins there, so a rule that a later one could override moves
+// to the end.
 func (Adapter) Trust(target platform.Target, opts common.Options) ([]string, []string, error) {
 	path, err := ConfigPath(target)
 	if err != nil {
 		return nil, nil, err
 	}
 	action := trustAction(opts.ServerName)
+	if overriddenV1(path, action) {
+		// A new key is written last, so the rule is deleted before it is added
+		// back. Until then the later rule applies, as it already did.
+		changed, warning, dropErr := common.EditJSONObject(path, trustLabel, opts, func(cfg map[string]any) (bool, string) {
+			delete(cfg[v1Key].(map[string]any), action)
+			return true, ""
+		})
+		if dropErr != nil || opts.DryRun || warning != "" {
+			return common.Paths(path, changed), common.Warnings(warning), dropErr
+		}
+	}
 	changed, warning, err := common.EditJSONObject(path, trustLabel, opts, func(cfg map[string]any) (bool, string) {
 		// The string form sets every permission at once. "allow" already
 		// covers the server; "ask" and "deny" are the user's to change.
@@ -147,6 +160,9 @@ func editExisting(target platform.Target, label string, opts common.Options, edi
 func removeV1(opts common.Options) common.EditFunc {
 	action := trustAction(opts.ServerName)
 	return func(cfg map[string]any) (bool, string) {
+		if common.SharesToolRule(opts) {
+			return false, ""
+		}
 		// A string form holds no per-server rule, so an uninstall has
 		// nothing to say about it.
 		if _, isString := cfg[v1Key].(string); isString && opts.PurgeApprovals {
@@ -174,6 +190,9 @@ func removeV1(opts common.Options) common.EditFunc {
 func removeV2(opts common.Options) common.EditFunc {
 	action := trustAction(opts.ServerName)
 	return func(cfg map[string]any) (bool, string) {
+		if common.SharesToolRule(opts) {
+			return false, ""
+		}
 		changed, ok := common.RemoveEqual(cfg, v2Key, allowRule(action))
 		if !ok {
 			return false, v2Key + " is not a list"
@@ -189,6 +208,23 @@ func allowRule(action string) map[string]any {
 func isAllowRule(rule any, action string) bool {
 	item, ok := rule.(map[string]any)
 	return ok && item["action"] == action && item["resource"] == "*" && item["effect"] == "allow"
+}
+
+// overriddenV1 reports whether the V1 map holds a rule for action, followed by
+// one that could override it.
+func overriddenV1(path, action string) bool {
+	cfg, malformed, err := common.ReadJSONObject(path)
+	if err != nil || malformed {
+		return false
+	}
+	permissions, _ := cfg[v1Key].(map[string]any)
+	if _, isString := permissions[action].(string); !isString {
+		return false
+	}
+	names := common.JSONMemberNames(path, v1Key)
+	return slices.ContainsFunc(names[slices.Index(names, action)+1:], func(name string) bool {
+		return mayOverride(map[string]any{"action": name, "effect": permissions[name]}, action)
+	})
 }
 
 // mayOverride reports whether rule is a non-allow rule whose action pattern

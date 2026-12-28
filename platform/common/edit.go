@@ -238,6 +238,14 @@ func containsString(list []any, value string) bool {
 	return false
 }
 
+// SharesToolRule reports whether a rule built with SanitizeToolSegment for
+// opts.ServerName is also the rule of the server opts.KeepApprovalsOf names, so
+// removing it would withdraw that server's approval.
+func SharesToolRule(opts Options) bool {
+	return opts.KeepApprovalsOf != "" &&
+		SanitizeToolSegment(opts.ServerName) == SanitizeToolSegment(opts.KeepApprovalsOf)
+}
+
 // SanitizeToolSegment normalises a server name for hosts that spell MCP tools
 // as <prefix><server><separator><tool>. Letters, digits, underscores and
 // hyphens survive; every other character becomes an underscore.

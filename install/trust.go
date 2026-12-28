@@ -114,20 +114,18 @@ func trusterFor(adapter platform.Adapter, scope platform.Scope) (platform.Truste
 
 // removeApprovals clears what trust wrote for a server that has just been
 // uninstalled, so it cannot pre-approve a later server of the same name, and
-// merges the outcome into the uninstall result.
-func removeApprovals(adapter platform.Adapter, target platform.Target, opts common.Options, result *Result) {
+// merges the outcome into the uninstall result. purge also clears approvals the
+// host saves outside target.
+func removeApprovals(adapter platform.Adapter, target platform.Target, opts common.Options, purge bool, result *Result) {
 	truster, _ := trusterFor(adapter, target.Scope)
 	if truster == nil {
 		return
 	}
-	name := common.EntryName(opts)
-	// A former name that spells its tools like the current one shares the
-	// current server's approval rules, which must stay.
-	if name != opts.ServerName && common.SanitizeToolSegment(name) == common.SanitizeToolSegment(opts.ServerName) {
-		return
+	if name := common.EntryName(opts); name != opts.ServerName {
+		opts.KeepApprovalsOf = opts.ServerName
+		opts.ServerName = name
 	}
-	opts.ServerName = name
-	opts.PurgeApprovals = true
+	opts.PurgeApprovals = purge
 
 	paths, warnings, err := truster.Untrust(target, opts)
 	if err != nil {

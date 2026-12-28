@@ -31,6 +31,9 @@ func run(t *testing.T, args ...string) (int, string, string) {
 // set, so a test that writes global configuration stays inside its root.
 func clearCLIEnv(t *testing.T) {
 	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	for _, name := range []string{
 		"XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA",
 		"CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "KIMI_CODE_HOME",
