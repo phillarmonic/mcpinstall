@@ -14,7 +14,8 @@ adapter.
 
 This page covers MCP registration. Agent Skills and lifecycle hooks use their
 own host matrices and configuration shapes; see
-[Skills and hooks](skills-hooks.md).
+[Skills and hooks](skills-hooks.md). Persistent MCP tool approvals are covered
+by [Trusting MCP tools](trust.md).
 
 ## Catalog
 
@@ -34,7 +35,7 @@ own host matrices and configuration shapes; see
 | `antigravity` | Antigravity CLI | global | `~/.gemini/config/mcp_config.json` | `mcpServers` | JSON |
 | `zero` | Zero | global | `$XDG_CONFIG_HOME/zero/config.json` (default `~/.config/zero/config.json`) | `mcp.servers` | JSON |
 | `zcode` | ZCode | global | `~/.zcode/cli/config.json` | `mcp.servers` | JSON |
-| `devin` | Devin CLI | global | `~/.devin/config.json` | `mcpServers` | JSON |
+| `devin` | Devin CLI | global | `~/.config/devin/mcp_config.json` (macOS and Linux), `%APPDATA%\devin\mcp_config.json` (Windows) | `mcpServers` | JSON |
 | `grok` | Grok Build terminal UI | project, global | `.grok/config.toml` (project), `$GROK_HOME/config.toml` (global, default `~/.grok/config.toml`) | `mcp_servers` | TOML |
 | `kimi` | Kimi Code | global | `$KIMI_CODE_HOME/mcp.json` (default `~/.kimi-code/mcp.json`) | `mcpServers` | JSON |
 | `kiro` | Kiro CLI | global | `$KIRO_HOME/settings/mcp.json` (default `~/.kiro/settings/mcp.json`) | `mcpServers` | JSON |
@@ -348,14 +349,31 @@ damages a file the user also edits.
 
 - **A valid container is required.** A file that is not valid JSON, JSONC, or
   TOML is preserved untouched and reported as a warning.
-- **An existing entry is left alone.** Unless the caller passes `--force`, or the entry matches a known legacy template from an earlier version, the entry stays exactly as it was. When the existing entry differs from the requested one, the run exits 0 and reports `kept a different existing entry ... pass --force to overwrite` instead of `already current`. The report names only the config label and path, never entry fields, because headers can hold tokens. Equality compares decoded values regardless of map key order or numeric type, so an equal JSON or TOML entry still reports `already current`.
+- **An existing entry is left alone.** Unless the caller passes `--force`, or the entry matches a known legacy template from an earlier version, the entry stays exactly as it was. When the existing entry differs from the requested one, the run exits 0 and reports `kept a different existing entry ... pass --force to overwrite` instead of `already current`. The report names only the config label and path, never entry fields, because headers can hold tokens. Equality compares decoded values regardless of map key order or numeric type, so an equal JSON or TOML entry still reports `already current`. Trust settings stored in the entry are not compared, and `--force` keeps them.
 - **Emptying cleans up.** Removing the managed entry drops the server table
   when it empties, prunes a nested map, and drops the configuration file when
-  nothing remains. Directories are left in place.
+  nothing remains. A JSON table or file that still holds comments stays. Directories are left in place. Uninstall also removes the
+  [tool approvals](trust.md#what-untrust-and-uninstall-remove) `trust` writes.
 - **Writes are atomic.** Each write goes through a temporary `.mcpinstall-*.tmp` file in the target directory and a rename, so a process that dies mid-write cannot leave a half-written configuration.
 - **A dry run changes nothing.** Adapters compute the same paths and warnings
   without touching the filesystem.
+- **Devin entries moved.** Devin CLI v3000.3 and later read MCP servers from
+  `mcp_config.json`, not `config.json`. An install moves a server that an
+  earlier release wrote to `~/.devin/config.json` into the new file as it was,
+  and deletes it from the old file once the new file is written. Uninstall
+  removes it from both.
 
-JSONC comments do not survive a rewrite. The reader normalises comments and
-trailing commas, and the writer emits strict JSON, which is the trade that
-keeps commented host files configurable. See [JSONC](glossary.md#jsonc).
+A JSON or [JSONC](glossary.md#jsonc) file is edited in place. Comments,
+trailing commas, indentation, line endings, key order and every value the run
+did not change stay as they were. Key order may matter to a host, for example in
+OpenCode V1 `permission` patterns. Three cases differ:
+
+- **A managed entry is replaced or removed.** Comments inside it go with it, and
+  so does a comment at the end of a removed entry's last line. Comments on the
+  lines above it stay.
+- **The whole document is on one line.** Without comments it has no layout to
+  keep, so it is spread over lines with two-space indentation.
+- **The file has duplicate keys or invalid UTF-8.** It is rewritten as strict
+  JSON with sorted keys and without comments.
+
+TOML files are re-encoded, so their comments do not survive.

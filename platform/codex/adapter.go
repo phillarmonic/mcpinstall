@@ -22,6 +22,7 @@ func (Adapter) Status() platform.AdapterStatus {
 			MCP:        true,
 			Format:     "toml",
 			ServersKey: "mcp_servers",
+			Trust:      true,
 		},
 	}
 }

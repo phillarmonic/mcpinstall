@@ -45,6 +45,8 @@ func managedMCPTemplate(opts common.Options) map[string]any {
 }
 
 func upsertMCP(path string, opts common.Options) (bool, string, error) {
+	// The approval mode of an existing table belongs to trust and untrust.
+	opts.KeepFields = []string{"default_tools_approval_mode"}
 	return common.UpsertTOMLMCPServer(path, settingsLabel, "mcp_servers", opts.ServerName, managedMCPTemplate(opts), opts)
 }
 

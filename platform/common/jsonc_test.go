@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,7 +36,19 @@ func TestUpsertMergesJSONCConfiguration(t *testing.T) {
 		t.Fatal("expected the entry to be merged")
 	}
 
-	cfg := readJSON(t, path)
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, comment := range []string{"// OpenCode's schema allows comments.", "/* A block comment,", "// trailing comment"} {
+		if !strings.Contains(string(written), comment) {
+			t.Errorf("comment %q was dropped:\n%s", comment, written)
+		}
+	}
+	cfg, malformed := parseJSONObject(written)
+	if malformed {
+		t.Fatalf("the merged file is malformed:\n%s", written)
+	}
 	if cfg["model"] != "kimi-code/k3" {
 		t.Errorf("unrelated setting was dropped: %#v", cfg)
 	}

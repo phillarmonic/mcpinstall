@@ -11,11 +11,25 @@ Release sections are promoted from `Unreleased` by `xdrun prepare-release`.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Added
+
+- Added `trust` and `untrust` commands, plus `install.RunTrust`, to persist or remove server-wide MCP tool approvals per host. Supported writers cover Claude Code, Cursor / Grok Build desktop, Codex, OpenCode V1 and V2, Gemini CLI, Kiro, OpenClaw, Devin CLI, Command Code, Kimi Code, Grok Build terminal UI, Antigravity CLI and Copilot CLI; hosts without a documented server-wide file writer are skipped with the researched reason. Files with a setting that cannot be edited safely are preserved and reported as skipped, `untrust` removes only the values `trust` writes, and Cursor and Copilot CLI runs warn about how far their approval reaches. See [Trusting MCP tools](trust.md).
 
 ### Changed
 
+- `uninstall` and `uninstall-legacy` also remove the tool approvals `trust` writes for the host and scope, including identical ones written by hand. A global Copilot CLI uninstall removes the server's approval from every location, and a project one only from that project.
+- `install` no longer compares the trust settings of an existing Codex, Gemini CLI, Kiro or OpenClaw entry, and `--force` keeps them.
+- The minimum Go version is now 1.27 (`go.mod` sets `go 1.27` and `toolchain go1.27.5`). The JSON writer now edits files in place, which uses the new direct dependency `github.com/concertalis/jsonetto` v0.3.0, and that module requires Go 1.27. Consumers on Go 1.26 must upgrade to build this release.
+
 ### Fixed
+
+- JSON and JSONC config writes change only the parts a run touches. Comments, trailing commas, indentation, line endings, key order and untouched values stay as they were. Before, every rewrite dropped comments and sorted keys alphabetically, and key order can matter to a host that reads keys in order, such as OpenCode V1 `permission` patterns.
+- Uninstall keeps a JSON file, server table or list that still holds comments after its last managed entry is gone. Comments inside the removed entry, or at the end of its last line, go with it.
+- Uninstalling Zero or Kiro hooks no longer deletes a hooks file that also holds other settings.
+- Devin CLI MCP servers are written to `~/.config/devin/mcp_config.json` (macOS and Linux) and `%APPDATA%\devin\mcp_config.json` (Windows), the path Devin CLI v3000.3 and later read, instead of `~/.devin/config.json`. An entry an earlier release wrote to the old file moves to the new one on install, and uninstall removes it from both files.
+- An MCP config file that mcpinstall could not edit safely, because it is malformed or its server table has the wrong type, is now reported as `skipped` with its `preserved existing ...` warning on install and uninstall. Before, the host showed `already current` or `not installed` even though nothing was written or removed. A run that also changed another file still counts as changed, and the exit code is unchanged.
 
 ## [0.4.0] - 2026-12-22
 
@@ -95,7 +109,8 @@ Release sections are promoted from `Unreleased` by `xdrun prepare-release`.
 - Managed guidance sections and legacy cleanup of files from earlier layouts.
 - The parameterized `cli` command surface and `install.Run` orchestration.
 
-[Unreleased]: https://github.com/phillarmonic/mcpinstall/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/phillarmonic/mcpinstall/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/phillarmonic/mcpinstall/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/phillarmonic/mcpinstall/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/phillarmonic/mcpinstall/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/phillarmonic/mcpinstall/compare/v0.1.0...v0.2.0

@@ -6,8 +6,9 @@ import "github.com/phillarmonic/mcpinstall/platform"
 // table, and documented entry shape.
 var descriptors = []Descriptor{
 	{
-		Host:  "claude-desktop",
-		Label: "Claude Desktop MCP settings",
+		Host:      "claude-desktop",
+		Label:     "Claude Desktop MCP settings",
+		TrustNote: "Claude Desktop stores MCP tool approvals in app or account state (IndexedDB), not claude_desktop_config.json",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcpServers",
 		},
@@ -18,10 +19,12 @@ var descriptors = []Descriptor{
 		Entry:  claudeDesktopEntry,
 	},
 	{
-		Host:  "gemini",
-		Label: "Gemini CLI MCP settings",
+		Host:        "gemini",
+		Label:       "Gemini CLI MCP settings",
+		TrustAction: trustGemini,
+		TrustFields: []string{"trust"},
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcpServers",
+			MCP: true, Format: "json", ServersKey: "mcpServers", Trust: true,
 		},
 		Scopes: []platform.Scope{platform.ScopeGlobal},
 		Path:   geminiPath,
@@ -30,10 +33,12 @@ var descriptors = []Descriptor{
 		Entry:  geminiEntry,
 	},
 	{
-		Host:  "openclaw",
-		Label: "OpenClaw MCP settings",
+		Host:        "openclaw",
+		Label:       "OpenClaw MCP settings",
+		TrustAction: trustOpenClaw,
+		TrustFields: []string{"codex.defaultToolsApprovalMode"},
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcp.servers",
+			MCP: true, Format: "json", ServersKey: "mcp.servers", Trust: true,
 		},
 		Scopes: []platform.Scope{platform.ScopeGlobal},
 		Path:   openclawPath,
@@ -42,8 +47,9 @@ var descriptors = []Descriptor{
 		Entry:  openclawEntry,
 	},
 	{
-		Host:  "omp",
-		Label: "Oh My Pi MCP settings",
+		Host:      "omp",
+		Label:     "Oh My Pi MCP settings",
+		TrustNote: "OMP approvals are keyed by exact tool names in ~/.omp/agent/config.yml; no server-wide wildcard is documented",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcpServers",
 		},
@@ -54,10 +60,11 @@ var descriptors = []Descriptor{
 		Entry:  ompEntry,
 	},
 	{
-		Host:  "antigravity",
-		Label: "Antigravity CLI MCP settings",
+		Host:        "antigravity",
+		Label:       "Antigravity CLI MCP settings",
+		TrustAction: trustAntigravity,
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcpServers",
+			MCP: true, Format: "json", ServersKey: "mcpServers", Trust: true,
 		},
 		Scopes: []platform.Scope{platform.ScopeGlobal},
 		Path:   antigravityPath,
@@ -66,8 +73,9 @@ var descriptors = []Descriptor{
 		Entry:  antigravityEntry,
 	},
 	{
-		Host:  "zero",
-		Label: "Zero MCP settings",
+		Host:      "zero",
+		Label:     "Zero MCP settings",
+		TrustNote: "Zero keeps persistent MCP approvals in its own permission store; no config allowlist is documented",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcp.servers",
 		},
@@ -78,8 +86,9 @@ var descriptors = []Descriptor{
 		Entry:  chooseStdioHTTP(typedStdio("stdio"), typedHTTP("http")),
 	},
 	{
-		Host:  "zcode",
-		Label: "ZCode MCP settings",
+		Host:      "zcode",
+		Label:     "ZCode MCP settings",
+		TrustNote: "ZCode permission.allowedTools matches exact tool names; no server-wide wildcard is documented",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcp.servers",
 		},
@@ -90,22 +99,25 @@ var descriptors = []Descriptor{
 		Entry:  zcodeEntry,
 	},
 	{
-		Host:  "devin",
-		Label: "Devin CLI MCP settings",
+		Host:        "devin",
+		Label:       "Devin CLI MCP settings",
+		TrustAction: trustDevin,
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcpServers",
+			MCP: true, Format: "json", ServersKey: "mcpServers", Trust: true,
 		},
-		Scopes: []platform.Scope{platform.ScopeGlobal},
-		Path:   devinPath,
-		Kind:   JSONTop,
-		Key:    "mcpServers",
-		Entry:  devinEntry,
+		Scopes:     []platform.Scope{platform.ScopeGlobal},
+		Path:       devinPath,
+		FormerPath: devinFormerPath,
+		Kind:       JSONTop,
+		Key:        "mcpServers",
+		Entry:      devinEntry,
 	},
 	{
-		Host:  "grok",
-		Label: "Grok Build terminal UI MCP settings",
+		Host:        "grok",
+		Label:       "Grok Build terminal UI MCP settings",
+		TrustAction: trustGrok,
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "toml", ServersKey: "mcp_servers",
+			MCP: true, Format: "toml", ServersKey: "mcp_servers", Trust: true,
 		},
 		Scopes: []platform.Scope{platform.ScopeProject, platform.ScopeGlobal},
 		Path:   grokPath,
@@ -114,10 +126,11 @@ var descriptors = []Descriptor{
 		Entry:  grokEntry,
 	},
 	{
-		Host:  "kimi",
-		Label: "Kimi Code MCP settings",
+		Host:        "kimi",
+		Label:       "Kimi Code MCP settings",
+		TrustAction: trustKimi,
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcpServers",
+			MCP: true, Format: "json", ServersKey: "mcpServers", Trust: true,
 		},
 		Scopes: []platform.Scope{platform.ScopeGlobal},
 		Path:   kimiPath,
@@ -126,10 +139,12 @@ var descriptors = []Descriptor{
 		Entry:  chooseStdioHTTP(plainStdio, plainHTTP),
 	},
 	{
-		Host:  "kiro",
-		Label: "Kiro CLI MCP settings",
+		Host:        "kiro",
+		Label:       "Kiro CLI MCP settings",
+		TrustAction: trustKiro,
+		TrustFields: []string{"autoApprove"},
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcpServers",
+			MCP: true, Format: "json", ServersKey: "mcpServers", Trust: true,
 		},
 		Scopes:   []platform.Scope{platform.ScopeGlobal},
 		Path:     kiroPath,
@@ -139,10 +154,11 @@ var descriptors = []Descriptor{
 		Entry:    chooseStdioHTTP(plainStdio, plainHTTP),
 	},
 	{
-		Host:  "command-code",
-		Label: "Command Code MCP settings",
+		Host:        "command-code",
+		Label:       "Command Code MCP settings",
+		TrustAction: trustCommandCode,
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcpServers",
+			MCP: true, Format: "json", ServersKey: "mcpServers", Trust: true,
 		},
 		Scopes: []platform.Scope{platform.ScopeGlobal},
 		Path:   commandCodePath,
@@ -151,8 +167,9 @@ var descriptors = []Descriptor{
 		Entry:  commandCodeEntry,
 	},
 	{
-		Host:  "ibm-bob",
-		Label: "IBM Bob MCP settings",
+		Host:      "ibm-bob",
+		Label:     "IBM Bob MCP settings",
+		TrustNote: "IBM Bob's alwaysAllow lists exact tool names and ignores \"*\"; no server-wide wildcard is documented",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcpServers",
 		},
@@ -163,10 +180,12 @@ var descriptors = []Descriptor{
 		Entry:  ibmBobEntry,
 	},
 	{
-		Host:  "copilot-cli",
-		Label: "GitHub Copilot CLI MCP settings",
+		Host:        "copilot-cli",
+		Label:       "GitHub Copilot CLI MCP settings",
+		TrustAction: trustCopilotCLI,
+		TrustScopes: []platform.Scope{platform.ScopeProject, platform.ScopeGlobal},
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcpServers", NativeTools: true,
+			MCP: true, Format: "json", ServersKey: "mcpServers", NativeTools: true, Trust: true,
 		},
 		Scopes: []platform.Scope{platform.ScopeGlobal},
 		Path:   copilotCLIPath,
@@ -175,8 +194,9 @@ var descriptors = []Descriptor{
 		Entry:  copilotCLIEntry,
 	},
 	{
-		Host:  "droid",
-		Label: "Factory Droid MCP settings",
+		Host:      "droid",
+		Label:     "Factory Droid MCP settings",
+		TrustNote: "Factory Droid keeps persistent MCP approvals in its own fingerprint-bound store, managed by `droid mcp permissions`",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcpServers",
 		},
@@ -187,8 +207,9 @@ var descriptors = []Descriptor{
 		Entry:  droidEntry,
 	},
 	{
-		Host:  "swival",
-		Label: "Swival MCP settings",
+		Host:      "swival",
+		Label:     "Swival MCP settings",
+		TrustNote: "Swival gates shell commands, not MCP tool calls; it has no MCP approval setting",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcpServers",
 		},
@@ -199,8 +220,9 @@ var descriptors = []Descriptor{
 		Entry:  swivalEntry,
 	},
 	{
-		Host:  "zed",
-		Label: "Zed MCP settings",
+		Host:      "zed",
+		Label:     "Zed MCP settings",
+		TrustNote: "Zed auto-approves MCP tools only per exact mcp:<server>:<tool> key or a global default; no server-wide allow key is documented",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "context_servers",
 		},
@@ -211,8 +233,9 @@ var descriptors = []Descriptor{
 		Entry:  zedEntry,
 	},
 	{
-		Host:  "muse",
-		Label: "Muse Code MCP settings",
+		Host:      "muse",
+		Label:     "Muse Code MCP settings",
+		TrustNote: "Muse Code manages MCP approvals through permission profiles and workspace grants; no documented server-wide settings key exists",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcpServers",
 		},
@@ -223,8 +246,9 @@ var descriptors = []Descriptor{
 		Entry:  museEntry,
 	},
 	{
-		Host:  "prime-agent",
-		Label: "Prime Agent MCP settings",
+		Host:      "prime-agent",
+		Label:     "Prime Agent MCP settings",
+		TrustNote: "Prime Agent has no MCP permission prompt to configure",
 		Capabilities: platform.Capabilities{
 			MCP: true, Format: "json", ServersKey: "mcpServers",
 		},
@@ -236,10 +260,11 @@ var descriptors = []Descriptor{
 		Entry:    primeAgentEntry,
 	},
 	{
-		Host:  "opencode",
-		Label: "OpenCode V2 MCP settings",
+		Host:        "opencode",
+		Label:       "OpenCode V2 MCP settings",
+		TrustAction: trustOpencodeV2,
 		Capabilities: platform.Capabilities{
-			MCP: true, Format: "json", ServersKey: "mcp.servers", NativeTools: true,
+			MCP: true, Format: "json", ServersKey: "mcp.servers", NativeTools: true, Trust: true,
 		},
 		Path:  opencode2Path,
 		Kind:  OpenCodeV2,

@@ -1,5 +1,7 @@
 package common
 
+import "github.com/concertalis/jsonetto"
+
 // normalizeJSONC rewrites a JSONC document into the strict JSON that
 // encoding/json accepts, removing // and /* */ comments and trailing commas.
 //
@@ -12,11 +14,13 @@ package common
 // The scan is string-aware: comment markers and commas inside string literals —
 // a URL's "//", a comma in a path — survive untouched.
 //
-// Reading is tolerant; writing is not. A configuration this package rewrites is
-// written back as strict JSON, so a file's comments do not survive a merge. The
-// alternative — refusing to merge any commented file — would leave those hosts
-// unconfigurable, which is worse than a normalised rewrite.
+// jsonetto does the work, because the writer edits files through it and both
+// sides must read a file the same way. The scanner below only handles what
+// jsonetto refuses, such as duplicate names, which encoding/json accepts.
 func normalizeJSONC(data []byte) []byte {
+	if standard, err := jsonetto.StandardizeJSONC(data); err == nil {
+		return standard
+	}
 	return removeTrailingCommas(stripComments(data))
 }
 

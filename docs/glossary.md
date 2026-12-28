@@ -165,5 +165,5 @@ configuration.
 ## JSONC
 
 JSON with comments and trailing commas. Several hosts ship it; the readers
-normalise it before parsing. Comments do not survive a rewrite, because the
-writers emit strict JSON.
+normalise it before parsing. The writers edit only the entries they manage, so
+the other comments and trailing commas stay.

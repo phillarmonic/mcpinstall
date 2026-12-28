@@ -67,6 +67,9 @@ type Capabilities struct {
 	// NativeTools reports whether the host can expose MCP tools directly on
 	// the provider's tool list instead of grouping them behind one tool.
 	NativeTools bool `json:"native_tools"`
+	// Trust reports whether the adapter can persist server-wide MCP tool
+	// approvals with the trust command.
+	Trust bool `json:"trust"`
 }
 
 // AdapterStatus reports whether a host is supported and what it can do.
@@ -97,4 +100,35 @@ type Adapter interface {
 	// Remove deletes the managed server entry from the host configuration and
 	// returns the paths it removed or changed.
 	Remove(target Target, opts common.Options) (removed []string, warnings []string, err error)
+}
+
+// Truster is implemented by an adapter that can persist and remove MCP tool
+// approvals for a server. Trust and Untrust return the files they changed and
+// any warnings; a host that cannot express trust for the request reports a
+// "skipped:" warning when no file changed.
+type Truster interface {
+	Trust(target Target, opts common.Options) (created []string, warnings []string, err error)
+	Untrust(target Target, opts common.Options) (removed []string, warnings []string, err error)
+}
+
+// TrustStatus reports whether a host can persist MCP tool approvals and, when
+// it cannot, why.
+type TrustStatus struct {
+	Reason    string `json:"reason,omitempty"`
+	Supported bool   `json:"supported"`
+}
+
+// TrustReporter is implemented by an adapter that can explain its host's trust
+// support. A host without a Truster implementation reports this reason when
+// explicitly selected by the trust command.
+type TrustReporter interface {
+	TrustInfo(scope Scope) TrustStatus
+}
+
+// TrustScopeSupport is implemented by an adapter whose trust files support a
+// different set of scopes than its MCP server file. Copilot CLI, for example,
+// keeps servers globally but scopes saved approvals per repository or
+// directory.
+type TrustScopeSupport interface {
+	SupportsTrustScope(scope Scope) bool
 }

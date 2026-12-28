@@ -5,7 +5,21 @@ import (
 	"strings"
 )
 
-const keptDifferentPrefix = "kept a different existing entry"
+const (
+	keptDifferentPrefix = "kept a different existing entry"
+	preservedPrefix     = "preserved existing "
+)
+
+// PreservedWarning describes a file left untouched because reason made it
+// unsafe to edit.
+func PreservedWarning(label, path, reason string) string {
+	return fmt.Sprintf("%s%s %s because %s", preservedPrefix, label, path, reason)
+}
+
+// IsPreservedWarning reports whether warning says a file was left untouched.
+func IsPreservedWarning(warning string) bool {
+	return strings.HasPrefix(warning, preservedPrefix)
+}
 
 // KeptDifferentWarning describes an existing entry that differs from the
 // requested one without printing any of its fields, because headers can hold

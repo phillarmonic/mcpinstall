@@ -143,7 +143,33 @@ func zcodePath(target platform.Target) (string, error) {
 	return globalPath(target, ".zcode", "cli", "config.json")
 }
 
+// devinConfigDir returns the directory Devin CLI keeps its user-wide settings
+// in: ~/.config/devin on macOS and Linux, %APPDATA%\devin on Windows. Both the
+// MCP servers file and the permissions file live here.
+func devinConfigDir(target platform.Target) (string, error) {
+	if target.Scope != platform.ScopeGlobal {
+		return "", errGlobalOnly
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(appDataDir(target.Root), "devin"), nil
+	}
+	return filepath.Join(configHome(target.Root), "devin"), nil
+}
+
+// devinPath returns the documented user-wide MCP servers file,
+// mcp_config.json under devinConfigDir. Devin CLI 3000.3 and later read
+// mcpServers from here, not from config.json.
 func devinPath(target platform.Target) (string, error) {
+	dir, err := devinConfigDir(target)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "mcp_config.json"), nil
+}
+
+// devinFormerPath returns ~/.devin/config.json, where earlier releases wrote
+// Devin's MCP servers. Installs move entries out of it and uninstalls clean it.
+func devinFormerPath(target platform.Target) (string, error) {
 	return globalPath(target, ".devin", "config.json")
 }
 

@@ -35,11 +35,14 @@ func UpsertTOMLMCPServer(path, label, serversKey, serverName string, server map[
 		return false, fmt.Sprintf("preserved existing %s %s because %s is not a TOML table", label, path, serversKey), nil
 	}
 
-	if existing, exists := serversMap[serverName]; exists && !opts.Force {
-		if EqualValues(existing, server) {
-			return false, "", nil
+	if existing, exists := serversMap[serverName]; exists {
+		server = keepFields(existing, server, opts.KeepFields)
+		if !opts.Force {
+			if EqualValues(existing, server) {
+				return false, "", nil
+			}
+			return false, KeptDifferentWarning(label, path), nil
 		}
-		return false, KeptDifferentWarning(label, path), nil
 	}
 	serversMap[serverName] = server
 	return WriteTOML(path, cfg, opts)
@@ -68,6 +71,11 @@ func RemoveTOMLMCPServer(path, label, serversKey, serverName string, opts Option
 
 	serversMap, ok := toStringMap(cfg[serversKey])
 	if !ok {
+		// A table that is present but not a table is left exactly as the user
+		// wrote it, and reported like the install path reports it.
+		if cfg[serversKey] != nil {
+			return false, fmt.Sprintf("preserved existing %s %s during uninstall because %s is not a TOML table", label, path, serversKey), nil
+		}
 		return false, "", nil
 	}
 	if _, exists := serversMap[serverName]; !exists {

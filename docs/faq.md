@@ -30,7 +30,7 @@ The catalog covers 25 MCP host targets under `--host all`, 17 hook hosts, 7 Agen
 
 ## Does installing overwrite my existing config?
 
-No. Each adapter merges the server entry into the existing JSON, JSONC, or TOML file and keeps unrelated entries. It writes atomically. A file it cannot parse is preserved rather than overwritten. If the server key already exists with a different entry, the run reports `differing` and asks for `--force`; an equal entry reports `already current`. Comments and trailing commas in a JSONC file do not survive a rewrite because the writers emit strict JSON.
+No. Each adapter merges the server entry into the existing JSON, JSONC, or TOML file and keeps unrelated entries. It writes atomically. A file it cannot parse is preserved rather than overwritten. If the server key already exists with a different entry, the run reports `differing` and asks for `--force`; an equal entry reports `already current`. In a JSON or JSONC file, comments, trailing commas, key order and every value the run did not change stay as they were. A TOML file loses its comments, because it is re-encoded.
 
 ## How do I install an HTTP server?
 

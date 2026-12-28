@@ -73,6 +73,8 @@ func TestLLMsTxtCommandsExist(t *testing.T) {
 	known := map[string]bool{
 		cli.CommandInstall:                                     true,
 		cli.CommandUninstall:                                   true,
+		cli.CommandTrust:                                       true,
+		cli.CommandUntrust:                                     true,
 		cli.CommandUninstallLegacy:                             true,
 		cli.CommandInstallGuidance:                             true,
 		cli.CommandUninstallGuidance:                           true,

@@ -11,6 +11,8 @@ import (
 const (
 	CommandInstall           = "install"
 	CommandUninstall         = "uninstall"
+	CommandTrust             = "trust"
+	CommandUntrust           = "untrust"
 	CommandUninstallLegacy   = "uninstall-legacy"
 	CommandInstallGuidance   = "install-guidance"
 	CommandUninstallGuidance = "uninstall-guidance"

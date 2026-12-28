@@ -22,6 +22,10 @@ func Run(spec mcpinstall.Spec, args []string, stdout, stderr io.Writer) int {
 		return runInstall(spec, args[1:], stdout, stderr)
 	case CommandUninstall:
 		return runUninstall(spec, args[1:], stdout, stderr)
+	case CommandTrust:
+		return runTrust(spec, args[1:], stdout, stderr, false)
+	case CommandUntrust:
+		return runTrust(spec, args[1:], stdout, stderr, true)
 	case CommandUninstallLegacy:
 		return runUninstallLegacy(spec, args[1:], stdout, stderr)
 	case CommandInstallGuidance:

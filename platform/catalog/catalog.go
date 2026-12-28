@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/phillarmonic/mcpinstall/platform"
@@ -93,7 +92,7 @@ func Names() []string {
 			names = append(names, name)
 		}
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 
@@ -104,7 +103,7 @@ func Selectors() []string {
 	names := make([]string, 0, len(Adapters())+1)
 	names = append(names, Names()...)
 	names = append(names, All)
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 

@@ -94,7 +94,7 @@ cd "$module_dir"
 mkdir -p guidance
 printf '# mytool\n' > guidance/claude.md
 go mod init mytool
-go get github.com/phillarmonic/mcpinstall@v0.4.0
+go get github.com/phillarmonic/mcpinstall@v0.5.0
 go build -o mytool .
 ./mytool hosts
 ```

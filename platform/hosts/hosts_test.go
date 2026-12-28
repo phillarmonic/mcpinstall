@@ -75,7 +75,10 @@ func globalPathFor(t *testing.T, host string) string {
 	case "zcode":
 		return filepath.Join(".zcode", "cli", "config.json")
 	case "devin":
-		return filepath.Join(".devin", "config.json")
+		if runtime.GOOS == "windows" {
+			return filepath.Join("AppData", "Roaming", "devin", "mcp_config.json")
+		}
+		return filepath.Join(".config", "devin", "mcp_config.json")
 	case "grok":
 		return filepath.Join(".grok", "config.toml")
 	case "kimi":
