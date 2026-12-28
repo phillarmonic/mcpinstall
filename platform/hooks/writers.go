@@ -106,27 +106,8 @@ func writeJSONHooks(d Descriptor, path string, list []Hook, opts Options, removi
 	}
 	cleanup()
 
-	if d.DeleteWhenEmpty && metadataOnly(cfg) {
-		removed, removeErr := common.RemoveFile(path, common.Options{DryRun: opts.DryRun})
-		if removeErr != nil {
-			return nil, warnings, removeErr
-		}
-		if removed {
-			return []string{path}, warnings, nil
-		}
-		return nil, warnings, nil
-	}
-	if len(cfg) == 0 {
-		removed, removeErr := common.RemoveFile(path, common.Options{DryRun: opts.DryRun})
-		if removeErr != nil {
-			return nil, warnings, removeErr
-		}
-		if removed {
-			return []string{path}, warnings, nil
-		}
-		return nil, warnings, nil
-	}
-	wrote, warning, err := common.WriteJSON(path, cfg, common.Options{DryRun: opts.DryRun})
+	disposable := len(cfg) == 0 || d.DeleteWhenEmpty && metadataOnly(cfg)
+	wrote, warning, err := common.WriteJSONRemoval(path, cfg, disposable, common.Options{DryRun: opts.DryRun})
 	if warning != "" {
 		warnings = append(warnings, warning)
 	}
@@ -304,6 +285,19 @@ func metadataOnly(cfg map[string]any) bool {
 	return true
 }
 
+// hookSettingsOnly reports whether cfg holds nothing beyond the keys the Zero
+// and Kiro writers create, so a file with the user's own settings is kept.
+func hookSettingsOnly(cfg map[string]any) bool {
+	for key := range cfg {
+		switch key {
+		case "enabled", "hooks", "version":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func sliceOfAny(value any) ([]any, bool) {
 	if value == nil {
 		return nil, true
@@ -381,18 +375,9 @@ func writeZero(d Descriptor, path string, list []Hook, opts Options, removing bo
 		if len(kept) == len(entries) {
 			return nil, nil, nil
 		}
-		if len(kept) == 0 && d.DeleteWhenEmpty {
-			removed, removeErr := common.RemoveFile(path, common.Options{DryRun: opts.DryRun})
-			if removeErr != nil {
-				return nil, nil, removeErr
-			}
-			if removed {
-				return []string{path}, nil, nil
-			}
-			return nil, nil, nil
-		}
 		cfg["hooks"] = kept
-		wrote, warning, writeErr := common.WriteJSON(path, cfg, common.Options{DryRun: opts.DryRun})
+		disposable := len(kept) == 0 && d.DeleteWhenEmpty && hookSettingsOnly(cfg)
+		wrote, warning, writeErr := common.WriteJSONRemoval(path, cfg, disposable, common.Options{DryRun: opts.DryRun})
 		return pathIfChanged(wrote, path), warningSlice(warning), writeErr
 	}
 
@@ -535,7 +520,7 @@ func writeZCode(path string, list []Hook, opts Options, removing bool) ([]string
 	if !changed {
 		return nil, warnings, nil
 	}
-	wrote, warning, writeErr := common.WriteJSON(path, cfg, common.Options{DryRun: opts.DryRun})
+	wrote, warning, writeErr := common.WriteJSONRemoval(path, cfg, false, common.Options{DryRun: opts.DryRun})
 	if warning != "" {
 		warnings = append(warnings, warning)
 	}
@@ -724,18 +709,9 @@ func writeKiro(d Descriptor, path string, list []Hook, opts Options, removing bo
 		if len(kept) == len(entries) {
 			return nil, nil, nil
 		}
-		if len(kept) == 0 && d.DeleteWhenEmpty {
-			removed, removeErr := common.RemoveFile(path, common.Options{DryRun: opts.DryRun})
-			if removeErr != nil {
-				return nil, nil, removeErr
-			}
-			if removed {
-				return []string{path}, nil, nil
-			}
-			return nil, nil, nil
-		}
 		cfg["hooks"] = kept
-		wrote, warning, writeErr := common.WriteJSON(path, cfg, common.Options{DryRun: opts.DryRun})
+		disposable := len(kept) == 0 && d.DeleteWhenEmpty && hookSettingsOnly(cfg)
+		wrote, warning, writeErr := common.WriteJSONRemoval(path, cfg, disposable, common.Options{DryRun: opts.DryRun})
 		return pathIfChanged(wrote, path), warningSlice(warning), writeErr
 	}
 

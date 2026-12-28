@@ -2,7 +2,7 @@ package hosts
 
 import (
 	"errors"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/phillarmonic/mcpinstall/platform/common"
@@ -263,7 +263,7 @@ func sortedHeaderNames(headers map[string]string) []string {
 	for name := range headers {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 

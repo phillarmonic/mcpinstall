@@ -19,10 +19,10 @@ $ go run ./examples/tiny-mcp install --host all --scope project \
 ## Install
 
 ```bash
-go get github.com/phillarmonic/mcpinstall@v0.4.0
+go get github.com/phillarmonic/mcpinstall@v0.5.0
 ```
 
-Go 1.26.5 or newer, and one direct dependency: `github.com/pelletier/go-toml/v2`.
+Go 1.27 or newer, and two direct dependencies: `github.com/pelletier/go-toml/v2` and `github.com/concertalis/jsonetto`.
 
 ## Three numbers
 
@@ -40,13 +40,14 @@ Manual edits to `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml`, `opencode
 
 ## What it does not do
 
-mcpinstall does not implement or host your MCP server, does not run a registry or package manager, and does not keep comments in a JSONC file after it rewrites the file. It manages only the entries, files, and markers it writes. [Limitations](limitations.md) lists the host-specific cases.
+mcpinstall does not implement or host your MCP server, does not run a registry or package manager, and does not keep comments in a TOML file after it rewrites the file. It manages only the entries, files, and markers it writes. [Limitations](limitations.md) lists the host-specific cases.
 
 ## More
 
 - [Get started](get-started.md): build `tiny-mcp`, install it into a scratch tree, and compile a host of your own.
 - [Example server](example-server.md): the runnable fixture and its protocol proof.
 - [Hosts](hosts.md): every host file, key, scope, and caveat.
+- [Trusting MCP tools](trust.md): each host's persistent approval file and the hosts that only offer per-tool or in-app approvals.
 - [CLI reference](cli.md): each command, flag, and output shape.
 - [Agent setup guide](llms.txt): a compact guide for coding agents. Give an agent this prompt: `Read https://phillarmonic.github.io/mcpinstall/llms.txt and set up mcpinstall for this Go MCP server.`
 - [FAQ](faq.md) and [Glossary](glossary.md).

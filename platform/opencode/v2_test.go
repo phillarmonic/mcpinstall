@@ -1,7 +1,6 @@
 package opencode
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,11 +25,22 @@ func readJSONDocument(t *testing.T, path string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var document map[string]any
-	if err := json.Unmarshal(data, &document); err != nil {
-		t.Fatalf("%s is not valid JSON: %v\n%s", path, err, data)
+	document, malformed, err := common.ReadJSONObject(path)
+	if err != nil || malformed {
+		t.Fatalf("%s is not valid JSONC: %v\n%s", path, err, data)
 	}
 	return document
+}
+
+func assertFileContains(t *testing.T, path, want string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), want) {
+		t.Fatalf("%s lost %q:\n%s", path, want, data)
+	}
 }
 
 func TestUpsertV2MigratesEqualManagedV1EntryFromJSONC(t *testing.T) {
@@ -64,6 +74,7 @@ func TestUpsertV2MigratesEqualManagedV1EntryFromJSONC(t *testing.T) {
 	if !changed || warning != "" {
 		t.Fatalf("changed=%v warning=%q, want one clean migration", changed, warning)
 	}
+	assertFileContains(t, path, "// user comment")
 	document := readJSONDocument(t, path)
 	if document["model"] != "kimi-code/k3" {
 		t.Fatalf("unrelated setting was lost: %#v", document)
@@ -209,6 +220,7 @@ func TestRemoveBothDeletesV1AndV2ShapesAndKeepsMCPTimeout(t *testing.T) {
 	if !changed || warning != "" {
 		t.Fatalf("changed=%v warning=%q", changed, warning)
 	}
+	assertFileContains(t, path, "// keep the unrelated timeout and sibling server")
 	document := readJSONDocument(t, path)
 	mcp := document["mcp"].(map[string]any)
 	if _, legacy := mcp["test-server"]; legacy {

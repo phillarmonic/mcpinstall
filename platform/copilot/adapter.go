@@ -37,6 +37,13 @@ func (Adapter) Install(target platform.Target, opts common.Options) ([]string, [
 	return common.Paths(path, changed), common.Warnings(warning), nil
 }
 
+// TrustInfo explains why VS Code has no file trust writer.
+func (Adapter) TrustInfo(platform.Scope) platform.TrustStatus {
+	return platform.TrustStatus{
+		Reason: "VS Code keeps MCP tool approvals in its own state store (globalStorage/state.vscdb) or agent-host-config.json; no supported config file is written",
+	}
+}
+
 // Remove deletes the managed server entry from the VS Code configuration.
 func (Adapter) Remove(target platform.Target, opts common.Options) ([]string, []string, error) {
 	path := mcpPath(target)

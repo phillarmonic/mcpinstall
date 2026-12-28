@@ -29,11 +29,14 @@ func UpsertMCPServerAtPath(path, label string, keys []string, serverName string,
 	if warning != "" {
 		return false, fmt.Sprintf("preserved existing %s %s because %s", label, path, warning), nil
 	}
-	if existing, exists := servers[serverName]; exists && !opts.Force {
-		if EqualValues(existing, server) {
-			return false, "", nil
+	if existing, exists := servers[serverName]; exists {
+		server = keepFields(existing, server, opts.KeepFields)
+		if !opts.Force {
+			if EqualValues(existing, server) {
+				return false, "", nil
+			}
+			return false, KeptDifferentWarning(label, path), nil
 		}
-		return false, KeptDifferentWarning(label, path), nil
 	}
 	servers[serverName] = server
 	return WriteJSON(path, cfg, opts)
@@ -79,16 +82,7 @@ func RemoveMCPServerAtPath(path, label string, keys []string, serverName string,
 		}
 		delete(containers[index], key)
 	}
-	if len(cfg) == 0 {
-		if opts.DryRun {
-			return true, "", nil
-		}
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return false, "", err
-		}
-		return true, "", nil
-	}
-	return WriteJSON(path, cfg, opts)
+	return WriteJSONRemoval(path, cfg, len(cfg) == 0, opts, append(slices.Clone(keys), serverName))
 }
 
 // ensureObjectPath returns the object at keys, creating missing containers.

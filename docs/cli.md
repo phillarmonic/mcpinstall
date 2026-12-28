@@ -15,6 +15,8 @@ The command set is identical for every caller.
 | --- | --- |
 | `install` | Register the server with a host. |
 | `uninstall` | Remove the server from a host. |
+| `trust` | Persist server-wide MCP tool approvals where a host supports them. |
+| `untrust` | Remove the approvals `trust` wrote. |
 | `uninstall-legacy` | Remove entries and guidance left by a former server name. |
 | `install-guidance` | Install project agent guidance. |
 | `uninstall-guidance` | Remove project agent guidance. |
@@ -65,7 +67,9 @@ removes the server from both shapes. The Grok Build rename aliases
 and `grok-build-desktop` to `cursor`; the same aliases work for skills and
 hooks.
 
-`--tool-mode native` asks hosts that distinguish the two surfaces to expose the server's tools directly. OpenCode V2 writes `"codemode": false`, and Copilot CLI writes `"deferTools": "never"` so tool search does not defer the server's tools. Other hosts ignore the flag. A Spec can set the same preference with `ToolMode`, and the flag overrides it. Changing the mode of an entry that is already installed needs `--force`, like any other change to a managed entry. Without `--force`, an existing entry that differs from the requested one is kept: the run exits 0, reports `kept a different existing entry ... pass --force to overwrite`, and never prints the existing entry's fields because headers can hold tokens. An equal entry still reports `already current`.
+`--tool-mode native` asks hosts that distinguish the two surfaces to expose the server's tools directly. OpenCode V2 writes `"codemode": false`, and Copilot CLI writes `"deferTools": "never"` so tool search does not defer the server's tools. Other hosts ignore the flag. A Spec can set the same preference with `ToolMode`, and the flag overrides it. Changing the mode of an entry that is already installed needs `--force`, like any other change to a managed entry. Without `--force`, an existing entry that differs from the requested one is kept: the run exits 0, reports `kept a different existing entry ... pass --force to overwrite`, and never prints the existing entry's fields because headers can hold tokens. An equal entry still reports `already current`. [Trust settings](trust.md#what-untrust-and-uninstall-remove) inside an existing entry are not compared and survive `--force`.
+
+`uninstall` also removes the tool approvals `trust` writes for that host and scope, so its paths can include a permissions file.
 
 A host that has no configuration for the requested scope or cannot express
 the requested transport is reported as `host: skipped: <reason>`, so
@@ -119,7 +123,38 @@ A dry run prefixes `dry run: no files were written` and uses `would write` and `
 }
 ```
 
-Each result carries `host`, an `error` for a host that failed without stopping the others, the `paths` it changed, any `warnings`, `differing: true` when an existing entry was kept because it differs from the requested one, and `skipped: true` when the host has no configuration for the requested scope or transport, with the reason in `warnings`. A differing result also carries the safe warning naming `--force`, without the existing entry's header values or tokens. Equal entries omit `differing` and report `already current` in text output. Skipped hosts omit `paths` and never report `already current`. The `summary` object counts changed, differing, unchanged, skipped and failed hosts once each; the hooks and skills JSON envelopes carry the same summary shape.
+Each result carries `host`, an `error` for a host that failed without stopping the others, the `paths` it changed, any `warnings`, `differing: true` when an existing entry was kept because it differs from the requested one, and `skipped: true` when the host has no configuration for the requested scope or transport, or when it left a config file untouched because the file is malformed or its server table has the wrong type. The reason is in `warnings`, and a `preserved existing ...` warning names the file. Install and uninstall both report such a host as skipped, never as `already current` or `not installed`, and a run that changes another file for the same host counts as changed. A differing result also carries the safe warning naming `--force`, without the existing entry's header values or tokens. Equal entries omit `differing` and report `already current` in text output. Skipped hosts omit `paths` and never report `already current`. The `summary` object counts changed, differing, unchanged, skipped and failed hosts once each; the hooks and skills JSON envelopes carry the same summary shape.
+
+## trust and untrust
+
+Persist or remove server-wide MCP tool approvals in each host's documented
+permissions file. `trust` patches existing host files; it does not install the
+server. A host that has no file writer, or that only supports per-tool
+approvals by exact name, is reported as `skipped: <reason>`.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--host` | required | Comma-separated hosts, or `all`. |
+| `--scope` | `project` | `project` or `global`. |
+| `--root` | cwd, or home for global | Directory the scope resolves against. For `copilot-cli` project scope, the Git root above this directory is the saved location key. |
+| `--dry-run` | `false` | Report pending changes without writing. |
+| `--format` | `text` | `text` or `json`. |
+
+```bash
+mytool trust --host claude,codex,cursor --scope global
+mytool trust --host all --scope global --dry-run
+mytool trust --host copilot-cli --scope project
+mytool untrust --host claude --scope project
+```
+
+Text output names the files changed, reports `already trusted` or `not
+trusted` when a host had nothing to change, and lists skipped hosts with their
+reason. A file that cannot be edited safely is one of those skips: its result
+has `skipped: true` and a `preserved existing ...` warning, and it counts once,
+as skipped. The JSON envelope uses `action: "trust"` or `"untrust"`, the same
+`results` shape as install, and the same `summary` counts. See
+[Trusting MCP tools](trust.md) for the per-host mechanism matrix and why some
+hosts are skipped.
 
 ## uninstall-legacy
 

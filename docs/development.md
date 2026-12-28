@@ -6,7 +6,7 @@ icon: lucide/hammer
 
 # Development
 
-The module is plain Go with a single runtime dependency. The documentation site
+The module is plain Go with two runtime dependencies. The documentation site
 is a small uv project at the repository root with its content under `docs/`.
 
 ## Layout
@@ -37,8 +37,10 @@ go vet ./...
 xdrun ci
 ```
 
-The module targets Go 1.26. Its only runtime dependency is
-`github.com/pelletier/go-toml/v2`, used by the Codex TOML writer.
+The module targets Go 1.27. Its two runtime dependencies are
+`github.com/pelletier/go-toml/v2`, used by the Codex TOML writer, and
+`github.com/concertalis/jsonetto`, used to keep key order when a JSON host
+configuration is rewritten.
 
 ## Tasks
 

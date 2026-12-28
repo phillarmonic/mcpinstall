@@ -12,7 +12,6 @@ package hosts
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -42,11 +41,19 @@ const (
 type Descriptor struct {
 	// Path resolves the configuration file for the target scope.
 	Path func(platform.Target) (string, error)
+	// FormerPath resolves a file an earlier release wrote this host's server
+	// into. Install moves a server found there into Path, and Remove deletes it
+	// from both files. Nil means the host has no former location. It applies to
+	// JSONTop descriptors without LegacyKey, and is used by devin.
+	FormerPath func(platform.Target) (string, error)
 	// Validate rejects an identity the host cannot load. Nil accepts every
 	// identity the shared validator already accepted.
 	Validate func(common.Options) error
 	// Entry builds the host-specific server entry.
 	Entry func(common.Options) (map[string]any, error)
+	// TrustAction persists or removes MCP tool approvals for this host. Nil
+	// means the host has no file trust writer and TrustNote says why.
+	TrustAction func(platform.Target, common.Options, bool) ([]string, []string, error)
 	// Host is the catalog name.
 	Host string
 	// Label names the file in warnings.
@@ -58,10 +65,18 @@ type Descriptor struct {
 	// Unsupported, when set, explains why the host has no writer. It is
 	// reported by an explicit selection and skipped by "all".
 	Unsupported string
+	// TrustNote explains why a host has no persistent MCP tool approval writer.
+	TrustNote string
 	// Capabilities describes the host's configuration format and server key.
 	Capabilities platform.Capabilities
+	// TrustFields are the dotted server-entry fields TrustAction writes, which
+	// install ignores and preserves on an existing entry.
+	TrustFields []string
 	// Scopes lists the scopes the host supports. Empty means both.
 	Scopes []platform.Scope
+	// TrustScopes lists the scopes the host's trust files support. Empty falls
+	// back to Scopes.
+	TrustScopes []platform.Scope
 	// Kind selects the writer.
 	Kind Kind
 }
@@ -90,6 +105,17 @@ func (d Descriptor) SupportsScope(scope platform.Scope) bool {
 	return slices.Contains(d.Scopes, scope)
 }
 
+// SupportsTrustScope reports whether the host's trust writer covers scope.
+func (d Descriptor) SupportsTrustScope(scope platform.Scope) bool {
+	if len(d.TrustScopes) == 0 {
+		return d.SupportsScope(scope)
+	}
+	if d.Unsupported != "" {
+		return true
+	}
+	return slices.Contains(d.TrustScopes, scope)
+}
+
 // Install merges the managed entry into the host configuration.
 func (d Descriptor) Install(target platform.Target, opts common.Options) ([]string, []string, error) {
 	if d.Unsupported != "" {
@@ -114,12 +140,17 @@ func (d Descriptor) Install(target platform.Target, opts common.Options) ([]stri
 		return nil, nil, err
 	}
 
+	opts.KeepFields = d.TrustFields
+
 	var (
 		changed bool
 		warning string
 	)
 	switch d.Kind {
 	case JSONTop:
+		if d.FormerPath != nil {
+			return d.installWithFormer(target, path, opts, entry)
+		}
 		if d.LegacyKey != "" {
 			changed, warning, err = common.UpsertMCPServerInKeyReplacingLegacy(
 				path, d.Label, d.Key, opts.ServerName, entry, nil, opts,
@@ -148,6 +179,41 @@ func (d Descriptor) Install(target platform.Target, opts common.Options) ([]stri
 		return nil, nil, err
 	}
 	return common.Paths(path, changed), common.Warnings(warning), nil
+}
+
+// Trust persists MCP tool approvals for a server through the host's file.
+func (d Descriptor) Trust(target platform.Target, opts common.Options) ([]string, []string, error) {
+	return d.trust(target, opts, false)
+}
+
+// Untrust removes the approvals this host's Trust wrote.
+func (d Descriptor) Untrust(target platform.Target, opts common.Options) ([]string, []string, error) {
+	return d.trust(target, opts, true)
+}
+
+func (d Descriptor) trust(target platform.Target, opts common.Options, removing bool) ([]string, []string, error) {
+	if d.TrustAction == nil || d.Unsupported != "" {
+		return nil, []string{"skipped: " + d.trustReason()}, nil
+	}
+	return d.TrustAction(target, opts, removing)
+}
+
+// TrustInfo explains whether this host can persist MCP tool approvals.
+func (d Descriptor) TrustInfo(platform.Scope) platform.TrustStatus {
+	if d.TrustAction != nil && d.Unsupported == "" {
+		return platform.TrustStatus{Supported: true}
+	}
+	return platform.TrustStatus{Reason: d.trustReason()}
+}
+
+func (d Descriptor) trustReason() string {
+	if d.TrustNote != "" {
+		return d.TrustNote
+	}
+	if d.Unsupported != "" {
+		return d.Unsupported
+	}
+	return "host has no persistent MCP tool approval configuration"
 }
 
 // Remove deletes the managed entry from the host configuration.
@@ -188,7 +254,16 @@ func (d Descriptor) Remove(target platform.Target, opts common.Options) ([]strin
 	if err != nil {
 		return nil, nil, err
 	}
-	return common.Paths(path, changed), common.Warnings(warning), nil
+	paths, warnings := common.Paths(path, changed), common.Warnings(warning)
+	if d.FormerPath != nil && d.Kind == JSONTop {
+		formerPaths, formerWarnings, formerErr := d.removeFormer(target, opts, name)
+		if formerErr != nil {
+			return nil, nil, formerErr
+		}
+		paths = append(paths, formerPaths...)
+		warnings = append(warnings, formerWarnings...)
+	}
+	return paths, warnings, nil
 }
 
 // All returns every host adapter keyed by catalog name.
@@ -267,6 +342,9 @@ func removeMuse(path, label, name string, opts common.Options) (bool, string, er
 	}
 	servers, ok := root[key].(map[string]any)
 	if !ok {
+		if root[key] != nil {
+			return false, fmt.Sprintf("preserved existing %s %s during uninstall because %s is not a JSON object", label, path, key), nil
+		}
 		return false, "", nil
 	}
 	if _, exists := servers[name]; !exists {
@@ -276,26 +354,8 @@ func removeMuse(path, label, name string, opts common.Options) (bool, string, er
 	if len(servers) == 0 {
 		delete(root, key)
 	}
-	if len(root) == 1 {
-		if _, onlySchema := root["schema_version"]; onlySchema {
-			if opts.DryRun {
-				return true, "", nil
-			}
-			if err := removeFile(path); err != nil {
-				return false, "", err
-			}
-			return true, "", nil
-		}
-	}
-	return common.WriteJSON(path, root, opts)
-}
-
-// removeFile deletes path, treating an already-absent file as success.
-func removeFile(path string) error {
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
+	_, hasSchema := root["schema_version"]
+	return common.WriteJSONRemoval(path, root, hasSchema && len(root) == 1, opts, []string{key, name})
 }
 
 // museKey picks the one server map Muse will read.

@@ -15,7 +15,8 @@ import (
 //   - An entry that is already present is left alone unless it matches a known
 //     legacy template (an upgrade) or the caller asked to force.
 //   - Removing the managed entry cleans up the containers it emptied, and drops
-//     the file entirely once nothing managed remains.
+//     the file entirely once nothing managed remains. Containers and files that
+//     still hold comments stay.
 
 // legacyKeyMCP is the server table every host used before some of them renamed
 // it. Only a host that really did rename its key may adopt it.
@@ -90,6 +91,7 @@ func upsertInKey(path, label, serversKey, legacyKey, serverName string, server, 
 	}
 
 	if existing, exists := serversMap[serverName]; exists {
+		server = keepFields(existing, server, opts.KeepFields)
 		switch {
 		case legacyServer != nil && EqualValues(existing, legacyServer):
 			serversMap[serverName] = server
@@ -169,6 +171,13 @@ func removeFromKey(path, label, serversKey, legacyKey, serverName string, opts O
 		activeKey = legacyKey
 	}
 	if !ok {
+		// A server table that is present but not an object is left exactly as
+		// the user wrote it, and reported like the install path reports it.
+		for _, key := range []string{serversKey, legacyKey} {
+			if cfg[key] != nil {
+				return false, fmt.Sprintf("preserved existing %s %s during uninstall because %s is not a JSON object", label, path, key), nil
+			}
+		}
 		return false, "", nil
 	}
 	if _, exists := serversMap[serverName]; !exists {
@@ -179,16 +188,7 @@ func removeFromKey(path, label, serversKey, legacyKey, serverName string, opts O
 	if len(serversMap) == 0 {
 		delete(cfg, activeKey)
 	}
-	if len(cfg) == 0 {
-		if opts.DryRun {
-			return true, "", nil
-		}
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return false, "", err
-		}
-		return true, "", nil
-	}
-	return WriteJSON(path, cfg, opts)
+	return WriteJSONRemoval(path, cfg, len(cfg) == 0, opts, []string{activeKey, serverName})
 }
 
 // ReadJSONObject loads path as a JSON object. The bool reports whether the

@@ -1,19 +1,38 @@
 ---
 title: Upgrading
-description: Behaviour changes in mcpinstall 0.4.0, where files move, and the action each change needs.
+description: Behaviour changes in mcpinstall 0.4.0 and 0.5.0, where files move, and the action each change needs.
 icon: lucide/arrow-up-circle
 ---
 
 # Upgrading
 
-This page covers the behaviour changes between 0.3.0 and 0.4.0. Every change
-listed in the [0.4.0 changelog](changelog.md) is accounted for below. Most
+This page covers the behaviour changes in 0.5.0 first, then those between 0.3.0
+and 0.4.0. The [changelog](changelog.md) lists every change. Most
 upgrades need no manual file edits: running the installer again rewrites managed
 entries and guidance in place. The sections below call out the cases where files
 move or command output changes.
 
+## From 0.4.0 to 0.5.0
+
+- **Go 1.27 is the minimum.** The module now needs Go 1.27 or newer, because the
+  JSON writer edits files through `github.com/concertalis/jsonetto` v0.3.0.
+- **Devin CLI moved its MCP file.** `devin` writes `mcpServers` to
+  `~/.config/devin/mcp_config.json`, the file Devin CLI v3000.3 and later read,
+  not `~/.devin/config.json`. Re-run `install` for `devin` to move the entry.
+  Uninstall removes it from both files.
+- **JSON files keep their comments and layout.** A run changes only the entries
+  it manages. Comments, trailing commas, indentation, key order and untouched
+  values stay. A file with comments therefore stays JSONC after a write, where
+  earlier releases turned it into strict JSON with sorted keys.
+- **Uninstall can leave a commented file.** A file or server table that still
+  holds comments is kept after its last managed entry is removed.
+- **Uninstall removes tool approvals.** `uninstall` and `uninstall-legacy` also
+  remove the [approvals](trust.md#what-untrust-and-uninstall-remove) that `trust`
+  writes for the host and scope, including identical ones written by hand.
+
 ## Checklist
 
+- Re-run `install` for `devin` so the entry moves to `mcp_config.json`.
 - Re-run `install` for `opencode` so the OpenCode V2 entry is written to its
   new shape.
 - Re-run `install-guidance` for `cursor` so the Cursor project rule file is

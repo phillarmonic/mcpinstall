@@ -137,12 +137,5 @@ func RemoveBoth(path, label, name string, opts common.Options) (bool, string, er
 	if len(mcp) == 0 {
 		delete(cfg, "mcp")
 	}
-	if len(cfg) == 0 {
-		if _, removeErr := common.RemoveFile(path, opts); removeErr != nil {
-			return false, "", removeErr
-		}
-		return true, "", nil
-	}
-	changed, _, err = common.WriteJSON(path, cfg, opts)
-	return changed, "", err
+	return common.WriteJSONRemoval(path, cfg, len(cfg) == 0, opts, []string{"mcp", "servers", name}, []string{"mcp", name})
 }

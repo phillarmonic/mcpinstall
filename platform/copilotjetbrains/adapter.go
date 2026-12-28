@@ -62,6 +62,13 @@ func (Adapter) Install(target platform.Target, opts common.Options) ([]string, [
 	return paths, warnings, nil
 }
 
+// TrustInfo explains why Copilot for JetBrains has no file trust writer.
+func (Adapter) TrustInfo(platform.Scope) platform.TrustStatus {
+	return platform.TrustStatus{
+		Reason: "Copilot for JetBrains manages MCP tool approvals inside the IDE plugin; no documented configuration file is written",
+	}
+}
+
 // Remove deletes the managed server entry from the JetBrains configuration.
 func (Adapter) Remove(target platform.Target, opts common.Options) ([]string, []string, error) {
 	path, err := mcpPath(target)

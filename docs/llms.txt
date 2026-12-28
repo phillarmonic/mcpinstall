@@ -8,7 +8,7 @@ You are adding mcpinstall to a Go MCP server so its own binary can install and u
 
 ## Check
 
-Run `go version`; mcpinstall needs Go 1.26.5 or newer. If the project already depends on mcpinstall, check `go.mod` with `go list -m github.com/phillarmonic/mcpinstall` and skip to Set up.
+Run `go version`; mcpinstall needs Go 1.27 or newer. If the project already depends on mcpinstall, check `go.mod` with `go list -m github.com/phillarmonic/mcpinstall` and skip to Set up.
 
 ## Install
 
@@ -18,7 +18,7 @@ In an existing Go module, or after `go mod init mytool` in a scratch directory:
 go get github.com/phillarmonic/mcpinstall@latest
 ```
 
-The current release is v0.4.0; `@latest` resolves to the newest tagged release. mcpinstall has one direct dependency, `github.com/pelletier/go-toml/v2`, and needs no cgo.
+The current release is v0.5.0; `@latest` resolves to the newest tagged release. mcpinstall has two direct dependencies, `github.com/pelletier/go-toml/v2` and `github.com/concertalis/jsonetto`, and needs no cgo.
 
 To work from a local checkout instead, add this line to `go.mod`, adjusting the relative path to point at your checkout, and run `go mod tidy`:
 
@@ -45,7 +45,7 @@ With the user's approval, add a short instruction to the project instructions th
 Use mcpinstall for this Go MCP server: github.com/phillarmonic/mcpinstall. Read https://phillarmonic.github.io/mcpinstall/llms.txt before changing host install code.
 ```
 
-An mcpinstall host has three parts. First, a `mcpinstall.Spec` names the server and its launch: `Name` and `Marker` are required, `Command` (with optional `Args`) launches a stdio server, and `URL` (with optional `Headers` and `TokenEnvVar`) reaches an HTTP server. `Transport` defaults to `http` when `URL` is set and `stdio` otherwise. Second, `cli.Run(spec, args, stdout, stderr)` turns that Spec into the `install`, `uninstall`, guidance, skills, hooks, `hosts`, and `version` commands and returns the exit code without calling `os.Exit`. Third, embed the guidance tree, optional `Skills`, and optional `Hooks` in the Spec. Set `cli.Version` from the project's build so `version` reports your own version.
+An mcpinstall host has three parts. First, a `mcpinstall.Spec` names the server and its launch: `Name` and `Marker` are required, `Command` (with optional `Args`) launches a stdio server, and `URL` (with optional `Headers` and `TokenEnvVar`) reaches an HTTP server. `Transport` defaults to `http` when `URL` is set and `stdio` otherwise. Second, `cli.Run(spec, args, stdout, stderr)` turns that Spec into the `install`, `uninstall`, `trust`, `untrust`, guidance, skills, hooks, `hosts`, and `version` commands and returns the exit code without calling `os.Exit`. Third, embed the guidance tree, optional `Skills`, and optional `Hooks` in the Spec. Set `cli.Version` from the project's build so `version` reports your own version.
 
 Here is the host wiring from `examples/tiny-mcp`, placed in a complete small server. Replace the names and `serve` with your own server loop. It needs at least one file under `guidance/` because the example embeds `guidance/*`; create `guidance/claude.md` and, if needed, the other harness files before building.
 
@@ -124,7 +124,7 @@ Skills hosts for --agent: `claude`, `agents`, `cursor`, `devin`, `grok`, `copilo
 
 Hooks hosts for --agent: `claude`, `codex`, `cursor`, `gemini`, `antigravity`, `grok`, `devin`, `command-code`, `copilot-cli`, `droid`, `muse`, `codebuddy`, `ibm-bob`, `zero`, `zcode`, `kimi`, `kiro`, `all`.
 
-CLI commands: `install`, `uninstall`, `uninstall-legacy`, `install-guidance`, `uninstall-guidance`, `global-guidance install`, `global-guidance uninstall`, `install-skills`, `uninstall-skills`, `install-hooks`, `uninstall-hooks`, `hosts`, `version`, `help`.
+CLI commands: `install`, `uninstall`, `trust`, `untrust`, `uninstall-legacy`, `install-guidance`, `uninstall-guidance`, `global-guidance install`, `global-guidance uninstall`, `install-skills`, `uninstall-skills`, `install-hooks`, `uninstall-hooks`, `hosts`, `version`, `help`.
 
 CLI flags: `--host`, `--scope`, `--root`, `--command`, `--transport`, `--url`, `--header`, `--token-env-var`, `--tool-mode`, `--force`, `--dry-run`, `--format`, `--harness`, `--agent`.
 
@@ -166,7 +166,7 @@ find "$scratch" -type f
 
 - It does not implement, start, or host your MCP server. `serve` stays yours, and installing never starts the server.
 - It does not install binaries, act as a registry, or manage packages; host entries launch the `Command` or reach the `URL` you supply.
-- It does not preserve comments or trailing commas in a JSONC file after rewriting it, because the writers emit strict JSON. A file the parser cannot read is left untouched.
+- It does not preserve comments in a TOML file, such as the Codex config, after rewriting it. JSON and JSONC files keep their comments outside the entries it manages. A file the parser cannot read is left untouched.
 - It does not remove unmanaged entries, unmarked skill files, or guidance text outside its markers, and it may leave empty directories after uninstall.
 - It does not hide static `Headers` in host files for hosts without bearer indirection. Prefer `TokenEnvVar` where it is supported, and use `--header` for a short-lived value.
 - It ships as a Go module and source; there is no prebuilt `mcpinstall` binary release. Your server binary is the CLI.
@@ -185,7 +185,7 @@ find "$scratch" -type f
 - [CLI reference](https://phillarmonic.github.io/mcpinstall/cli/): every command and flag mcpinstall exposes, plus its text and JSON output.
 - [Architecture](https://phillarmonic.github.io/mcpinstall/architecture/): the package layout, the adapter contract, and the rules that keep configuration merges safe.
 - [Glossary](https://phillarmonic.github.io/mcpinstall/glossary/): terms used across the mcpinstall documentation.
-- [Upgrading](https://phillarmonic.github.io/mcpinstall/upgrading/): behaviour changes in mcpinstall 0.4.0, where files move, and the action each change needs.
+- [Upgrading](https://phillarmonic.github.io/mcpinstall/upgrading/): behaviour changes in mcpinstall 0.4.0 and 0.5.0, where files move, and the action each change needs.
 - [Changelog](https://phillarmonic.github.io/mcpinstall/changelog/): release history and unreleased changes for mcpinstall.
 - [Development](https://phillarmonic.github.io/mcpinstall/development/): building, testing, and documenting mcpinstall, and consuming a local checkout.
 - [Adding a host](https://phillarmonic.github.io/mcpinstall/adding-a-host/): add an agent host to the mcpinstall catalog with evidence, tests, and a documentation row.

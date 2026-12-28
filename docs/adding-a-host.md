@@ -23,20 +23,22 @@ If you have neither a link nor an installed product to inspect, open a host requ
 
 ## Start from one descriptor
 
-The `devin` descriptor in `platform/hosts/descriptors.go` is a compact global JSON host:
+The `devin` descriptor in `platform/hosts/descriptors.go` is a compact global JSON host with a trust writer and a former location:
 
 ```go
 {
-    Host:  "devin",
-    Label: "Devin CLI MCP settings",
+    Host:        "devin",
+    Label:       "Devin CLI MCP settings",
+    TrustAction: trustDevin,
     Capabilities: platform.Capabilities{
-        MCP: true, Format: "json", ServersKey: "mcpServers",
+        MCP: true, Format: "json", ServersKey: "mcpServers", Trust: true,
     },
-    Scopes: []platform.Scope{platform.ScopeGlobal},
-    Path:   devinPath,
-    Kind:   JSONTop,
-    Key:    "mcpServers",
-    Entry:  devinEntry,
+    Scopes:     []platform.Scope{platform.ScopeGlobal},
+    Path:       devinPath,
+    FormerPath: devinFormerPath,
+    Kind:       JSONTop,
+    Key:        "mcpServers",
+    Entry:      devinEntry,
 },
 ```
 
@@ -48,16 +50,31 @@ The `devin` descriptor in `platform/hosts/descriptors.go` is a compact global JS
 - `Kind` selects the shared writer: `JSONTop`, `JSONNested` (with a dotted `Key` such as `mcp.servers`), or `TOMLTop`. `Muse` and `OpenCodeV2` are existing special cases and a new host should use one of the three general writers unless a reviewer agrees it needs its own.
 - `Key` is the map or table that holds servers.
 - `Entry` builds the host-specific server entry from the shared `Options`.
+- `FormerPath` is optional. It names a file an earlier release wrote this host's server into. Install moves a server found there into `Path`, and uninstall removes it from both files. Devin uses it for `~/.devin/config.json`. Only `JSONTop` descriptors without `LegacyKey` use it.
 
 `Validate` is optional and rejects a name the host cannot load. `LegacyKey` migrates an old server key onto `Key` when present.
 
 ## Add the path
 
-Add the path function in `platform/hosts/paths.go`. Most global hosts start with `globalPath`, which refuses project scope:
+Add the path function in `platform/hosts/paths.go`. Most global hosts start with `globalPath`, which refuses project scope. Devin shares its directory logic with its trust file through a helper, so its path function reads:
 
 ```go
+func devinConfigDir(target platform.Target) (string, error) {
+	if target.Scope != platform.ScopeGlobal {
+		return "", errGlobalOnly
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(appDataDir(target.Root), "devin"), nil
+	}
+	return filepath.Join(configHome(target.Root), "devin"), nil
+}
+
 func devinPath(target platform.Target) (string, error) {
-	return globalPath(target, ".devin", "config.json")
+	dir, err := devinConfigDir(target)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "mcp_config.json"), nil
 }
 ```
 
@@ -110,9 +127,9 @@ unset XDG_CONFIG_HOME APPDATA LOCALAPPDATA CLAUDE_CONFIG_DIR CODEX_HOME \
   PRIME_AGENT_CODING_AGENT_DIR PI_CODING_AGENT_DIR OMP_PROFILE PI_PROFILE \
   PI_CONFIG_DIR
 HOME="$scratch/agent-home" "$tools/tiny-mcp" install --host devin --scope global --root "$scratch/agent-home"
-cat "$scratch/agent-home/.devin/config.json"
+cat "$scratch/agent-home/.config/devin/mcp_config.json"
 HOME="$scratch/agent-home" "$tools/tiny-mcp" uninstall --host devin --scope global --root "$scratch/agent-home"
 find "$scratch" -type f
 ```
 
-Replace `devin` and `.devin/config.json` with the host you added. The final `find` prints nothing when uninstall removed the managed file. For a project-scope host, pass a scratch project directory to `--root` and `--scope project` as well.
+Replace `devin` and `.config/devin/mcp_config.json` with the host you added. The final `find` prints nothing when uninstall removed the managed file. For a project-scope host, pass a scratch project directory to `--root` and `--scope project` as well.

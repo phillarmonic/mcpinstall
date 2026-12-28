@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/phillarmonic/mcpinstall"
@@ -51,8 +52,11 @@ type Result struct {
 	// Differing reports that an existing entry differs from the requested one
 	// and was kept because Force was not set.
 	Differing bool `json:"differing,omitempty"`
-	// Skipped reports that the host has nothing to configure for this request,
-	// such as a scope or transport it does not support.
+	// Skipped reports that the run wrote and removed nothing, and either had
+	// nothing to configure for this request (a scope or transport the host does
+	// not support, or a trust setting it cannot write) or left a file it could
+	// not edit safely untouched. A result with any path is never skipped, so a
+	// host that changed one file and preserved another counts as changed.
 	Skipped bool `json:"skipped,omitempty"`
 }
 
@@ -150,6 +154,9 @@ func Run(req Request, removing bool) ([]Result, error) {
 			continue
 		}
 		result := runOne(adapter, target, opts, removing)
+		if removing && result.Error == "" {
+			removeApprovals(adapter, target, opts, &result)
+		}
 		if result.Error != "" {
 			failures++
 		}
@@ -195,14 +202,22 @@ func runOne(adapter platform.Adapter, target platform.Target, opts common.Option
 	}
 	result.Warnings = warnings
 	for _, warning := range warnings {
-		switch {
-		case common.IsKeptDifferentWarning(warning):
+		if common.IsKeptDifferentWarning(warning) {
 			result.Differing = true
-		case strings.HasPrefix(warning, "skipped:") && len(result.Paths) == 0:
-			result.Skipped = true
 		}
 	}
+	result.Skipped = skippedOnly(result.Paths, warnings)
 	return result
+}
+
+// skippedOnly reports whether a run wrote or removed nothing and warned that it
+// skipped something or preserved a file it could not edit. Such a result is
+// skipped rather than unchanged, so it never reads as "already current" or
+// "not installed" when the file was left alone.
+func skippedOnly(paths, warnings []string) bool {
+	return len(paths) == 0 && slices.ContainsFunc(warnings, func(warning string) bool {
+		return strings.HasPrefix(warning, "skipped:") || common.IsPreservedWarning(warning)
+	})
 }
 
 // ResolveRoot turns a scope into the root adapters resolve their paths against:

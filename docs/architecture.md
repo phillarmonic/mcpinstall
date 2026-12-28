@@ -109,7 +109,9 @@ Every configuration merge funnels through `platform/common`:
   that already holds the exact bytes.
 
 The JSON reader normalises JSONC first, so a commented host file merges instead
-of failing. The same three outcomes recur across all of them: a valid merge, an
+of failing. The JSON writer compares the file with the new value and changes only
+the parts that differ, through
+[jsonetto](https://github.com/concertalis/jsonetto), so comments stay. The same three outcomes recur across all of them: a valid merge, an
 unchanged file, or a preserved file with a warning.
 
 ## The extensions

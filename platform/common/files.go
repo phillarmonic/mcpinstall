@@ -5,7 +5,6 @@ package common
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 )
@@ -40,23 +39,31 @@ type Options struct {
 	ToolMode string
 	// Args are fixed arguments stored alongside the command.
 	Args []string
+	// KeepFields are dotted fields of an existing entry that belong to another
+	// command, such as trust. Install ignores them when comparing and carries
+	// them over when it rewrites the entry. Adapters set it.
+	KeepFields []string
 	// Force overwrites a managed entry that is already present. Without it an
 	// existing entry is left exactly as the user left it.
 	Force bool
 	// DryRun computes pending changes without touching the filesystem.
 	DryRun bool
+	// PurgeApprovals asks Untrust to clear the server's approvals from every
+	// place the host saves them, because the server itself is being removed.
+	PurgeApprovals bool
 }
 
 // WriteJSON marshals value as indented JSON with a trailing newline and writes
-// it to path. It reports whether the file changed; an identical file is left
-// untouched so repeated installs are quiet. Parent directories are created as
-// needed. Under a dry run nothing is written but the change is still reported.
+// it to path. When path already holds a JSON or JSONC document, only the parts
+// that differ are rewritten and its comments stay (see marshalJSON). It reports
+// whether the file changed; an identical file is left untouched so repeated
+// installs are quiet. Parent directories are created as needed. Under a dry run
+// nothing is written but the change is still reported.
 func WriteJSON(path string, value any, opts Options) (bool, string, error) {
-	data, err := json.MarshalIndent(value, "", "  ")
+	data, err := marshalJSON(path, value, nil)
 	if err != nil {
 		return false, "", err
 	}
-	data = append(data, '\n')
 	return writeFile(path, data, opts)
 }
 

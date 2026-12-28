@@ -24,6 +24,7 @@ nav = [
   ] },
   { "Guides" = [
     { "Hosts" = "hosts.md" },
+    { "Trusting MCP tools" = "trust.md" },
     { "Guidance" = "guidance.md" },
     { "Skills and hooks" = "skills-hooks.md" },
     { "Embedding" = "embedding.md" },

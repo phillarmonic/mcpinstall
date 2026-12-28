@@ -21,6 +21,7 @@ func (Adapter) Status() platform.AdapterStatus {
 			MCP:        true,
 			Format:     "json",
 			ServersKey: "mcpServers",
+			Trust:      true,
 		},
 	}
 }

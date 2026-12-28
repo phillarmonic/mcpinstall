@@ -4,7 +4,7 @@
   <p><strong>Give your MCP server an install command for every coding agent.</strong></p>
   <p>mcpinstall is a Go library and CLI that writes <a href="docs/hosts.md">host configuration</a>, <a href="docs/guidance.md">agent guidance</a>, <a href="docs/skills-hooks.md">Agent Skills, and lifecycle hooks</a> from one <a href="spec.go">Spec</a>.</p>
   <p>
-    <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26.5-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.26.5"></a>
+    <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
     <a href=".github/workflows/ci.yml"><img src="https://github.com/phillarmonic/mcpinstall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   </p>
@@ -38,7 +38,7 @@ grok: removed .grok/config.toml
 
 ## Why mcpinstall
 
-- **One Spec drives every install surface.** [`Spec`](spec.go) names the server and launch command, and [`cli.Run`](cli/cli.go) turns it into `install`, `uninstall`, guidance, skills, hooks, and `hosts` commands that return an exit code.
+- **One Spec drives every install surface.** [`Spec`](spec.go) names the server and launch command, and [`cli.Run`](cli/cli.go) turns it into `install`, `uninstall`, `trust`, `untrust`, guidance, skills, hooks, and `hosts` commands that return an exit code. `trust` persists server-wide MCP tool approvals where a host documents a permissions file, and skips hosts with only per-tool or GUI-managed approvals with the reason.
 - **Merges preserve files you already edited.** The writers in [`platform/common`](platform/common/mcp_json.go) keep unrelated settings, refuse unparseable files, write atomically, and leave a differing entry until `--force`. [Merge and safety rules](docs/hosts.md#merge-and-safety-rules) list the contract, and [`mcp_json_test.go`](platform/common/mcp_json_test.go) and [`mcp_toml_test.go`](platform/common/mcp_toml_test.go) pin it.
 - **The host matrix is data.** Each host is one descriptor in [`platform/hosts/descriptors.go`](platform/hosts/descriptors.go), resolved through [`platform/catalog/catalog.go`](platform/catalog/catalog.go) and documented in [Hosts](docs/hosts.md). [Adding a host](docs/adding-a-host.md) walks through the path, entry, test, and doc changes.
 - **Skills and hooks remove only what they own.** `install-skills` writes marked `SKILL.md` files to the roots in [Skills and hooks](docs/skills-hooks.md), and `install-hooks` maps portable events while keeping other tools' entries. [`install/extensions_test.go`](install/extensions_test.go) covers the install and removal round trips.
@@ -152,7 +152,7 @@ Two guidance-only names, `dsh` (DeepSeek Harness) and `pi`, are selectable but h
 | Path | What it gives you |
 | --- | --- |
 | [`mcpinstall`](spec.go) | The `Spec`, `Skill`, and `Hook` types that name the server, guidance, skills, and hooks. |
-| [`cli`](cli/cli.go) | `Run` and the command surface: `install`, `uninstall`, guidance, skills, hooks, `hosts`, `version`, and `help`. |
+| [`cli`](cli/cli.go) | `Run` and the command surface: `install`, `uninstall`, `trust`, `untrust`, guidance, skills, hooks, `hosts`, `version`, and `help`. |
 | [`install`](install/install.go) | Request orchestration, managed guidance markers, skills, hooks, and legacy cleanup. |
 | [`platform`](platform/adapter.go) | Adapter contracts and the shared JSON, JSONC, and TOML writers in [`platform/common`](platform/common/mcp_json.go). |
 | [`platform/catalog`](platform/catalog/catalog.go) | Host names, aliases, `--host all` expansion, and statuses. |
@@ -171,10 +171,10 @@ Two guidance-only names, `dsh` (DeepSeek Harness) and `pi`, are selectable but h
 ## Install
 
 ```sh
-go get github.com/phillarmonic/mcpinstall@v0.4.0
+go get github.com/phillarmonic/mcpinstall@v0.5.0
 ```
 
-The module needs Go 1.26.5 ([go.mod](go.mod)) and has one direct dependency, `github.com/pelletier/go-toml/v2`, with no cgo. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+The module needs Go 1.27 ([go.mod](go.mod)) and has two direct dependencies, `github.com/pelletier/go-toml/v2` and `github.com/concertalis/jsonetto`, with no cgo. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 

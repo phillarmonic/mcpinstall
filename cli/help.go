@@ -22,6 +22,8 @@ func printUsage(spec mcpinstall.Spec, w io.Writer) {
 usage:
   %[1]s install              [flags]      register %[3]s with a host
   %[1]s uninstall            [flags]      remove %[3]s from a host
+  %[1]s trust                [flags]      persist server-wide MCP tool approvals
+  %[1]s untrust              [flags]      remove persisted MCP tool approvals
   %[1]s uninstall-legacy     [flags]      remove a previous server id and guidance
   %[1]s install-guidance     [flags]      install project agent guidance
   %[1]s uninstall-guidance   [flags]      remove project agent guidance
@@ -46,6 +48,13 @@ flags for install and uninstall:
   --tool-mode    code-mode (default) or native; native exposes each tool on
                  the provider's tool list where the host supports it
   --force    overwrite an existing managed entry
+  --dry-run  report pending changes without writing
+  --format   text (default) or json
+
+flags for trust and untrust:
+  --host     comma-separated hosts, or all
+  --scope    project (default) or global
+  --root     directory the scope resolves against
   --dry-run  report pending changes without writing
   --format   text (default) or json
 

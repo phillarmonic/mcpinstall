@@ -4,7 +4,7 @@ mcpinstall welcomes fixes to the host matrix, the shared writers, the CLI, and t
 
 ## Setup
 
-The module needs Go 1.26 or newer. The documentation site and the local gate use `uv` and `xdrun`, and `xdrun ci` expects `golangci-lint`, `gosec`, and `govulncheck` on `PATH`. CI pins golangci-lint v2.15.0, gosec v2.30.0, and govulncheck v1.9.0.
+The module needs Go 1.27 or newer. The documentation site and the local gate use `uv` and `xdrun`, and `xdrun ci` expects `golangci-lint`, `gosec`, and `govulncheck` on `PATH`. CI pins golangci-lint v2.15.0, gosec v2.30.0, and govulncheck v1.9.0.
 
 Clone the repository and sync the documentation environment:
 

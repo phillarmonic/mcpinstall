@@ -11,7 +11,7 @@ icon: lucide/scale
 | Job | add-mcp | mcpinstall |
 | --- | --- | --- |
 | Primary user | People installing an MCP server into their agents, or a TypeScript CLI calling `upsertServer`. | Go authors shipping an MCP server that needs its own install and uninstall commands. |
-| Runtime | Node.js and npx; ships as an npm package and TypeScript API. | Go; one Go module and one direct dependency (`github.com/pelletier/go-toml/v2`). |
+| Runtime | Node.js and npx; ships as an npm package and TypeScript API. | Go; one Go module and two direct dependencies (`github.com/pelletier/go-toml/v2` and `github.com/concertalis/jsonetto`). |
 | Entry point | `npx add-mcp <url-or-package>` or the programmatic `upsertServer`. | `cli.Run(spec, args, stdout, stderr)` in your binary, with `install`, `uninstall`, and the rest of the command set. |
 | Server source | Takes a remote URL or package name, and can search the add-mcp registry. | Installs the server your Spec describes; there is no registry or package download. |
 | Host coverage | Its README lists many agent targets, including Claude Code, Codex, Cursor, OpenCode, VS Code, and Grok Build. | 25 MCP host targets under `--host all`, 17 hook host configurations, and 7 Agent Skills roots. |
