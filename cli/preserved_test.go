@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -21,9 +22,17 @@ type preservedHost struct {
 }
 
 var preservedHosts = []preservedHost{
-	{host: "devin", scope: "global", file: filepath.Join(".config", "devin", "mcp_config.json")},
+	{host: "devin", scope: "global", file: filepath.Join(devinDir(), "mcp_config.json")},
 	{host: "claude", scope: "project", file: ".mcp.json"},
 	{host: "codex", scope: "project", file: filepath.Join(".codex", "config.toml")},
+}
+
+// devinDir is where Devin CLI keeps its settings below the home directory.
+func devinDir() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join("AppData", "Roaming", "devin")
+	}
+	return filepath.Join(".config", "devin")
 }
 
 // preservedBody returns a configuration file that is unusable in the named way:
@@ -365,7 +374,7 @@ func TestDevinWritesNewFileWhileFormerIsMalformed(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "devin: wrote "+filepath.Join(".config", "devin", "mcp_config.json")) {
+	if !strings.Contains(stdout, "devin: wrote "+filepath.Join(devinDir(), "mcp_config.json")) {
 		t.Fatalf("new file was not reported as written:\n%s", stdout)
 	}
 	if !strings.Contains(stdout, "devin: warning: preserved existing") {

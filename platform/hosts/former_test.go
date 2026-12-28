@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,14 @@ import (
 	"github.com/phillarmonic/mcpinstall/platform"
 	"github.com/phillarmonic/mcpinstall/platform/common"
 )
+
+// devinDir is where Devin CLI keeps its settings below the home directory.
+func devinDir() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join("AppData", "Roaming", "devin")
+	}
+	return filepath.Join(".config", "devin")
+}
 
 // devinFormerSetup isolates the environment and returns a global target rooted
 // at a scratch home, plus the new and former Devin MCP file paths.
@@ -28,7 +37,7 @@ func devinFormerSetup(t *testing.T) (platform.Target, string, string) {
 		t.Setenv(name, "")
 	}
 	target := platform.Target{Scope: platform.ScopeGlobal, Root: root}
-	newPath := filepath.Join(root, ".config", "devin", "mcp_config.json")
+	newPath := filepath.Join(root, devinDir(), "mcp_config.json")
 	formerPath := filepath.Join(root, ".devin", "config.json")
 	return target, newPath, formerPath
 }
@@ -398,7 +407,7 @@ func TestDevinTrustInstallUninstallLeavesNoFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files []string
-	for _, dir := range []string{filepath.Join(target.Root, ".config"), filepath.Join(target.Root, ".devin")} {
+	for _, dir := range []string{filepath.Join(target.Root, devinDir()), filepath.Join(target.Root, ".devin")} {
 		_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 			if err == nil && !entry.IsDir() {
 				files = append(files, path)

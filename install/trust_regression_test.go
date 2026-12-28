@@ -1,6 +1,7 @@
 package install
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -95,7 +96,7 @@ func TestTrustPreservesUnusableSettings(t *testing.T) {
 		{"kiro", "kiro", ".kiro/settings/mcp.json", `{"mcpServers":{"test-server":{"autoApprove":"*"}}}`, global},
 		{"openclaw codex", "openclaw", ".openclaw/config.json", `{"mcp":{"servers":{"test-server":{"codex":"x"}}}}`, global},
 		{"openclaw mode", "openclaw", ".openclaw/config.json", `{"mcp":{"servers":{"test-server":{"codex":{"defaultToolsApprovalMode":1}}}}}`, global},
-		{"devin", "devin", ".config/devin/config.json", `{"permissions":{"allow":"x"}}`, global},
+		{"devin", "devin", filepath.Join(devinDir(), "config.json"), `{"permissions":{"allow":"x"}}`, global},
 		{"command-code", "command-code", ".commandcode/settings.json", `{"permissions":[]}`, global},
 		{"kimi", "kimi", ".kimi-code/config.toml", "[permission]\nrules = \"x\"\n", global},
 		{"grok", "grok", ".grok/config.toml", "[permission]\nallow = \"x\"\n", project},
@@ -416,6 +417,17 @@ func TestOpenCodeUntrustAndUninstallCoverEveryConfigFile(t *testing.T) {
 	}
 }
 
+// quoteJSON quotes a path as a JSON string, which matters for the backslashes
+// in a Windows path.
+func quoteJSON(t *testing.T, text string) string {
+	t.Helper()
+	data, err := json.Marshal(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestCopilotCLISymlinkedRootAndEveryLocation(t *testing.T) {
 	clearTrustEnv(t)
 	copilotHome := t.TempDir()
@@ -446,7 +458,7 @@ func TestCopilotCLISymlinkedRootAndEveryLocation(t *testing.T) {
 	// Untrust removes both spellings of the location.
 	approval := `{"tool_approvals":[{"kind":"mcp","serverName":"test-server","toolName":null}]}`
 	writeFixture(t, copilotHome, "permissions-config.json",
-		`{"locations":{"`+repo+`":`+approval+`,"`+link+`":`+approval+`,"`+other+`":`+approval+`}}`)
+		`{"locations":{`+quoteJSON(t, repo)+`:`+approval+`,`+quoteJSON(t, link)+`:`+approval+`,`+quoteJSON(t, other)+`:`+approval+`}}`)
 	trustOne(t, "copilot-cli", platform.ScopeProject, link, true)
 	locations = nestedMap(t, readJSONMap(t, config), "locations")
 	if _, ok := locations[other]; !ok || len(locations) != 1 {
@@ -455,7 +467,7 @@ func TestCopilotCLISymlinkedRootAndEveryLocation(t *testing.T) {
 
 	// Uninstall removes the server's approval everywhere, keeping others.
 	writeFixture(t, copilotHome, "permissions-config.json",
-		`{"locations":{"`+repo+`":`+approval+`,"`+other+`":{"tool_approvals":[{"kind":"mcp","serverName":"keep","toolName":null}]}}}`)
+		`{"locations":{`+quoteJSON(t, repo)+`:`+approval+`,`+quoteJSON(t, other)+`:{"tool_approvals":[{"kind":"mcp","serverName":"keep","toolName":null}]}}}`)
 	runOneHost(t, "copilot-cli", platform.ScopeGlobal, t.TempDir(), true, false, false)
 	got := readFixture(t, config)
 	if strings.Contains(got, "test-server") || !strings.Contains(got, "keep") {

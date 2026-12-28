@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -33,6 +34,14 @@ func physicalPath(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return resolved
+}
+
+// devinDir is where Devin CLI keeps its settings below the home directory.
+func devinDir() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join("AppData", "Roaming", "devin")
+	}
+	return filepath.Join(".config", "devin")
 }
 
 func clearTrustEnv(t *testing.T) {
@@ -209,7 +218,7 @@ func TestRunTrustGlobalRoundTrip(t *testing.T) {
 		t.Fatalf("antigravity allow = %v", antigravity)
 	}
 
-	devin := readJSONMap(t, filepath.Join(root, ".config", "devin", "config.json"))
+	devin := readJSONMap(t, filepath.Join(root, devinDir(), "config.json"))
 	if !containsAny(nestedMap(t, devin, "permissions")["allow"], "mcp__test-server__*") {
 		t.Fatalf("devin allow = %v", devin)
 	}
